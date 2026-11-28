@@ -591,14 +591,20 @@ function count(blocks: Block[]): string {
 
 function EntitiesStep({ d }: { d: Design }) {
   if (!d.entities) return <p className="soft">The RFC has no data model section.</p>;
-  const lead = d.entities.blocks.find((b) => b.kind === "p");
-  const pcs = d.entities.blocks.filter((b) => b.kind === "pc");
+  const blocks = d.entities.blocks;
+  const at = blocks.findIndex((b) => b.kind === "p");
+  const lead = blocks[at];
+  // A lead ending in ":" introduces the list after it, so the list stays with it.
+  const next = blocks[at + 1];
+  const leadList = lead?.kind === "p" && lead.text.trim().endsWith(":") && next?.kind === "list" ? next : undefined;
+  const pcs = blocks.filter((b) => b.kind === "pc");
   // With the tables drawn, the SQL that made them moves behind "More".
-  const rest = d.entities.blocks.filter((b) => b !== lead && b.kind !== "pc" && (d.tables.length > 0 || b.kind !== "code"));
-  const code = d.tables.length ? [] : d.entities.blocks.filter((b) => b.kind === "code");
+  const rest = blocks.filter((b) => b !== lead && b !== leadList && b.kind !== "pc" && (d.tables.length > 0 || b.kind !== "code"));
+  const code = d.tables.length ? [] : blocks.filter((b) => b.kind === "code");
   return (
     <>
       {lead && <BlockView b={lead} />}
+      {leadList && <BlockView b={leadList} />}
       {d.tables.map((t) => (
         <EntityCard key={t.name} t={t} />
       ))}

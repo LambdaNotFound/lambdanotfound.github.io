@@ -291,6 +291,50 @@ describe("parseTables", () => {
       ["b", ""],
     ]);
   });
+
+  it("reads several columns a line, a table closed on a column's line, and a trailing clause", () => {
+    const sql = [
+      "CREATE TABLE counts (",
+      "  dc_id int, item_id text,",
+      "  units int NOT NULL CHECK (units >= 0),      -- FR12: a violating statement aborts",
+      "  PRIMARY KEY (dc_id, item_id));              -- also the global lock order",
+      "CREATE TABLE order_keys (",
+      "  key text PRIMARY KEY, fingerprint bytea,    -- sha256 of sorted (item_id, qty)",
+      "  order_id uuid, created_at timestamptz);",
+      "CREATE TABLE order_allocations (order_id uuid, dc_id int, item_id text, units int,",
+      "  created_at timestamptz) PARTITION BY RANGE (created_at);   -- daily, like orders",
+      "CREATE INDEX ON order_allocations (dc_id, item_id, created_at);   -- FR14",
+    ].join("\n");
+    const tables = parseTables(sql);
+    expect(tables.map((t) => [t.name, t.columns.map((c) => [c.name, c.type, c.key, c.note])])).toEqual([
+      ["counts", [
+        ["dc_id", "int", "PK", ""],
+        ["item_id", "text", "PK", ""],
+        ["units", "int", "", "FR12: a violating statement aborts"],
+      ]],
+      ["order_keys", [
+        ["key", "text", "PK", ""],
+        ["fingerprint", "bytea", "", "sha256 of sorted (item_id, qty)"],
+        ["order_id", "uuid", "", ""],
+        ["created_at", "timestamptz", "", ""],
+      ]],
+      ["order_allocations", [
+        ["order_id", "uuid", "", ""],
+        ["dc_id", "int", "", ""],
+        ["item_id", "text", "", ""],
+        ["units", "int", "", ""],
+        ["created_at", "timestamptz", "", ""],
+      ]],
+    ]);
+  });
+
+  it("keeps a comment inside a column that runs on to the next line", () => {
+    const [t] = parseTables("CREATE TABLE t (\n  a INT -- the id\n    NOT NULL,\n  b TEXT\n);");
+    expect(t.columns.map((c) => [c.name, c.note])).toEqual([
+      ["a", "the id"],
+      ["b", ""],
+    ]);
+  });
 });
 
 describe("inline", () => {
@@ -342,8 +386,12 @@ describe("splitArchitecture", () => {
   it("takes an embedded drawing or the brief that stands in for one", () => {
     const img = p("![Architecture](https://example.com/a.svg)");
     const brief = p("*Diagram: the service, the store, and the arrows between them.*");
-    expect(splitArchitecture([p("Intro:"), img, legend]).architecture).toEqual([img, legend]);
+    expect(splitArchitecture([p("Intro:"), img, legend]).architecture).toEqual([p("Intro:"), img, legend]);
     expect(splitArchitecture([brief]).architecture).toEqual([brief]);
+    // delivery-service's Overview: "...take these paths:", the brief, the component list
+    const { architecture, rest } = splitArchitecture([p("One service."), p("Orders take these paths:"), brief, legend]);
+    expect(architecture).toEqual([p("Orders take these paths:"), brief, legend]);
+    expect(rest).toEqual([p("One service.")]);
   });
 
   it("leaves an overview with no drawing alone", () => {

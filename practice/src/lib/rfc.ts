@@ -333,16 +333,58 @@ function decision(title: string, lines: string[]): Decision {
   return d;
 }
 
-/** The tables a `CREATE TABLE` sketch makes, with each column's key and comment. */
+/**
+ * The tables a `CREATE TABLE` sketch makes, with each column's key and comment.
+ * An RFC may write one column a line or several (`dc_id int, item_id text,`),
+ * and may close the table on a column's line or follow it with a clause
+ * (`) PARTITION BY ...;`), so the body runs to the matching parenthesis and
+ * splits at the commas outside parentheses. A `--` comment belongs to the
+ * column it ends a line of.
+ */
 export function parseTables(sql: string): Entity[] {
   const out: Entity[] = [];
-  for (const m of sql.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?([\w.]+)\s*\(([\s\S]*?)\n\s*\)\s*;/gi)) {
+  const head = /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?([\w.]+)\s*\(/gi;
+  for (let m; (m = head.exec(sql)); ) {
+    const items: { code: string; note: string }[] = [];
+    let code = "";
+    let note = "";
+    let depth = 0;
+    let i = head.lastIndex;
+    const push = () => {
+      if (code.trim()) items.push({ code: code.trim(), note });
+      code = "";
+      note = "";
+    };
+    for (; i < sql.length; i++) {
+      const ch = sql[i];
+      if (ch === "-" && sql[i + 1] === "-") {
+        const eol = sql.indexOf("\n", i);
+        const text = sql.slice(i + 2, eol < 0 ? sql.length : eol).trim();
+        // Inside a column, the comment is that column's; after a line's last
+        // comma, it notes the column the comma ended.
+        if (code.trim()) note = text;
+        else if (items.length) items[items.length - 1].note = text;
+        i = (eol < 0 ? sql.length : eol) - 1;
+      } else if (ch === "(") {
+        depth++;
+        code += ch;
+      } else if (ch === ")") {
+        if (depth === 0) break; // the table's own closing parenthesis
+        depth--;
+        code += ch;
+      } else if (ch === "," && depth === 0) {
+        push();
+      } else {
+        code += ch;
+      }
+    }
+    push();
+    head.lastIndex = i;
+
     const columns: Column[] = [];
     const keyed: Record<string, Column["key"]> = {};
-    for (const raw of m[2].split("\n")) {
-      const [code, note = ""] = raw.split(/--(.*)/s);
-      const line = code.trim().replace(/,$/, "");
-      if (!line) continue;
+    for (const { code: raw, note } of items) {
+      const line = raw.replace(/\s+/g, " ");
       const constraint = /^(?:CONSTRAINT\s+\w+\s+)?(PRIMARY KEY|UNIQUE(?:\s+INDEX)?(?:\s+\w+)?)\s*\(([^)]*)\)/i.exec(line);
       if (constraint) {
         const key = /^PRIMARY/i.test(constraint[1]) ? "PK" : "UNIQUE";
@@ -357,7 +399,7 @@ export function parseTables(sql: string): Entity[] {
         name: col[1].replace(/"/g, ""),
         type: col[2],
         key: /PRIMARY KEY/i.test(rest) ? "PK" : /\bUNIQUE\b/i.test(rest) ? "UNIQUE" : "",
-        note: note.trim(),
+        note,
       });
     }
     for (const c of columns) if (!c.key && keyed[c.name]) c.key = keyed[c.name];
@@ -372,8 +414,8 @@ const isSequence = (b: Block) => b.kind === "mermaid" && /^\s*(%%.*\n\s*)*sequen
  * Splits the Overview's architecture drawing from its prose. The drawing is a
  * Mermaid block other than a sequence, an embedded image, or, before the user
  * has drawn it, rfc-spec's one-line `*Diagram:` brief. A paragraph ending in
- * ":" just before a Mermaid block introduces it, and a list just after it is
- * its legend, so both go with it.
+ * ":" just before the drawing introduces it, and a list just after it is its
+ * legend, so both go with it.
  */
 export function splitArchitecture(blocks: Block[]): { architecture: Block[]; rest: Block[] } {
   const taken = new Set<number>();
@@ -383,7 +425,7 @@ export function splitArchitecture(blocks: Block[]): { architecture: Block[]; res
     if (!drawing && !picture) return;
     taken.add(i);
     const before = blocks[i - 1];
-    if (drawing && before?.kind === "p" && before.text.trim().endsWith(":")) taken.add(i - 1);
+    if (before?.kind === "p" && before.text.trim().endsWith(":")) taken.add(i - 1);
     if ((drawing || picture) && blocks[i + 1]?.kind === "list") taken.add(i + 1);
   });
   return {
