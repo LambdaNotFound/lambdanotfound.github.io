@@ -3,7 +3,8 @@
 // It reads an RFC from the system-design repository (design-doc/<slug>/rfc.md)
 // and sorts it into the steps of a system design interview. It relies on
 // the shape that repository's .claude/skills/new-design/rfc-spec.md fixes:
-// the section names, the `| ID | Requirement |` tables, a bold label opening
+// the section names, the `| ID | Requirement |` tables and the `| ID | Edge case |`
+// table, a bold label opening
 // each non-functional requirement, the "The forcing question is ..." sentence,
 // a `**Chosen:**` line opening each group under Alternatives Considered,
 // `**Name.** Pro: ... Con: ...` bullets, and one bold bullet per failure mode.
@@ -79,6 +80,8 @@ export interface Design {
   terms: Block[];
   functional: Requirement[];
   nonFunctional: Requirement[];
+  /** The Edge Cases table, EC1 onward; empty for an RFC whose brief had none. */
+  edgeCases: Requirement[];
   outOfScope: Block[];
   estimates: Block[];
   /** Step 2: the data model section, and the tables its SQL creates. */
@@ -278,7 +281,7 @@ function requirements(part: Part | null, nonFunctional: boolean): Requirement[] 
   const table = parseBlocks(part.lines).find((b) => b.kind === "table");
   if (!table || table.kind !== "table") return [];
   return table.rows
-    .filter((r) => /^N?FR\d+$/.test(r[0] ?? ""))
+    .filter((r) => /^(?:N?FR|EC)\d+$/.test(r[0] ?? ""))
     .map(([id, text = ""]) => {
       const m = nonFunctional ? /^\*\*(.+?)\.?\*\*\s*(.*)$/.exec(text) : null;
       return m ? { id, label: m[1].replace(/\.$/, ""), text: m[2] } : { id, label: "", text };
@@ -530,6 +533,7 @@ export function parseRfc(md: string, slug: string, ref = "main"): Design {
     terms: termsChapter ? blocks(wholeChapter(termsChapter)) : [],
     functional: requirements(findPart(chapters, /^functional requirements$/i), false).map((r) => ({ ...r, text: fix(r.text) })),
     nonFunctional: requirements(findPart(chapters, /^non-functional requirements$/i), true).map((r) => ({ ...r, text: fix(r.text) })),
+    edgeCases: requirements(findPart(chapters, /^edge cases$/i), false).map((r) => ({ ...r, text: fix(r.text) })),
     outOfScope: outOfScope ? blocks(outOfScope.lines) : [],
     estimates: estimatesChapter ? blocks(wholeChapter(estimatesChapter)) : [],
     entities,
@@ -561,9 +565,9 @@ export type Inline =
   | { t: "link"; v: string; href: string }
   | { t: "req"; v: string };
 
-const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|!?\[([^\]]+)\]\(([^)\s]+)\)|\b(N?FR\d{1,3})\b|(?<![\w*])\*(?!\s)([^*]+?)\*(?![\w*])/g;
+const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|!?\[([^\]]+)\]\(([^)\s]+)\)|\b((?:N?FR|EC)\d{1,3})\b|(?<![\w*])\*(?!\s)([^*]+?)\*(?![\w*])/g;
 
-/** Splits inline Markdown into tokens. `known` decides which FR/NFR ids become chips. */
+/** Splits inline Markdown into tokens. `known` decides which FR, NFR and EC ids become chips. */
 export function inline(text: string, known: (id: string) => boolean = () => true): Inline[] {
   const out: Inline[] = [];
   let last = 0;

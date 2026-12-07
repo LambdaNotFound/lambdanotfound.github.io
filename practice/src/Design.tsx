@@ -91,6 +91,7 @@ function Facts({ d }: { d: Design }) {
   const facts = [
     d.functional.length && `${d.functional.length} FR`,
     d.nonFunctional.length && `${d.nonFunctional.length} NFR`,
+    d.edgeCases.length && `${d.edgeCases.length} EC`,
     d.decisions.length && `${d.decisions.length} deep dive${d.decisions.length === 1 ? "" : "s"}`,
   ].filter(Boolean);
   return facts.length ? (
@@ -130,7 +131,7 @@ interface Chips {
 
 const ChipContext = createContext<Chips>({ reqs: new Map(), open: () => {}, openId: "" });
 
-/** Inline Markdown, with FR and NFR ids as chips that show the requirement. */
+/** Inline Markdown, with FR, NFR and EC ids as chips that show the requirement. */
 function Text({ text }: { text: string }) {
   const { reqs } = useContext(ChipContext);
   const tokens = useMemo(() => inline(text, (id) => reqs.has(id)), [text, reqs]);
@@ -344,7 +345,7 @@ const STEPS = [
 type StepId = (typeof STEPS)[number]["id"];
 
 function DesignPage({ d, active }: { d: Design; active: boolean }) {
-  const reqs = useMemo(() => new Map([...d.functional, ...d.nonFunctional].map((r) => [r.id, r])), [d]);
+  const reqs = useMemo(() => new Map([...d.functional, ...d.nonFunctional, ...d.edgeCases].map((r) => [r.id, r])), [d]);
   const [pop, setPop] = useState<{ id: string; left: number; top: number } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState<StepId>("functional");
@@ -550,6 +551,24 @@ function FunctionalStep({ d }: { d: Design }) {
           </table>
         </div>
       </div>
+      {d.edgeCases.length > 0 && (
+        <More label="Edge cases" meta={`${d.edgeCases.length} item${d.edgeCases.length === 1 ? "" : "s"}`}>
+          <div className="tablewrap">
+            <table>
+              <tbody>
+                {d.edgeCases.map((r) => (
+                  <tr key={r.id}>
+                    <td className="id">{r.id}</td>
+                    <td>
+                      <Text text={r.text} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </More>
+      )}
       <More label="Out of scope" meta={count(d.outOfScope)} blocks={d.outOfScope} />
     </>
   );

@@ -44,6 +44,12 @@ The forcing question is how to serve reads without touching the write path.
 | NFR1 | **Write load.** 1 million creates a day. |
 | NFR2 | **Read latency.** At most 50 ms at p99. |
 
+### Edge Cases
+
+| ID | Edge case |
+| --- | --- |
+| EC1 | Two creates of one text race: both succeed (FR1). |
+
 ### Out of Scope
 
 - Accounts (FR1).
@@ -160,6 +166,12 @@ describe("parseRfc", () => {
       { id: "NFR2", label: "Read latency", text: "At most 50 ms at p99." },
     ]);
     expect(d.outOfScope).toEqual([{ kind: "list", ordered: false, items: ["Accounts (FR1)."] }]);
+  });
+
+  it("reads the edge cases table, and finds no edge cases in an RFC without one", () => {
+    expect(d.edgeCases).toEqual([{ id: "EC1", label: "", text: "Two creates of one text race: both succeed (FR1)." }]);
+    expect(d.functional.map((r) => r.id)).toEqual(["FR1", "FR2"]);
+    expect(parseRfc(RFC.replace(/### Edge Cases[\s\S]*?(?=### Out of Scope)/, ""), "paste-bin").edgeCases).toEqual([]);
   });
 
   it("joins wrapped bullets and keeps escaped pipes in a cell", () => {
@@ -352,6 +364,14 @@ describe("inline", () => {
       { t: "text", v: " and " },
       { t: "req", v: "NFR12" },
       { t: "text", v: "'s" },
+    ]);
+  });
+
+  it("makes an edge case id a chip", () => {
+    expect(inline("handled (EC2)")).toEqual([
+      { t: "text", v: "handled (" },
+      { t: "req", v: "EC2" },
+      { t: "text", v: ")" },
     ]);
   });
 
