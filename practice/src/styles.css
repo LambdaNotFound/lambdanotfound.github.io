@@ -168,6 +168,7 @@ header .lead { max-width: 65ch; }
 .item .in { display: grid; gap: 10px; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row:empty { display: none; }
+.note { overflow-wrap: anywhere; }
 .tag { font: 600 12px/1 var(--body); letter-spacing: 0.04em; padding: 4px 7px; border: 1px solid var(--line); border-radius: 3px; }
 .tag.new { background: var(--mark); border-color: var(--mark); color: var(--mark-ink); }
 .g[aria-pressed="true"] { color: var(--sheet); font-weight: 600; }

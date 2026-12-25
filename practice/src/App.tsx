@@ -24,6 +24,7 @@ import {
   formatDate,
   inkAlpha,
   issueListRequest,
+  lastNote,
   logIssueError,
   logIssueRequest,
   logIssueUrl,
@@ -330,6 +331,7 @@ function Page({ data }: { data: Loaded }) {
                   card={state.cards[id]}
                   isNew={newIds.includes(id)}
                   logged={logged(id)}
+                  note={lastNote(state, id)}
                   sent={session.sent[id]}
                   grade={session.grades[id]}
                   solutions={solutions.get(byId.get(id)!.slug) ?? NONE}
@@ -382,6 +384,7 @@ interface ItemProps {
   card?: Card;
   isNew: boolean;
   logged?: LogEntry;
+  note?: { date: string; note: string };
   sent?: Grade;
   grade?: Grade;
   solutions: string[];
@@ -389,7 +392,7 @@ interface ItemProps {
   dispatch: Dispatch<Action>;
 }
 
-function Item({ problem: p, card, isNew, logged, sent, grade, solutions, today, dispatch }: ItemProps) {
+function Item({ problem: p, card, isNew, logged, note, sent, grade, solutions, today, dispatch }: ItemProps) {
   const refs = useMemo(() => solutions.flatMap((link) => parseSourceRef(link) ?? []), [solutions]);
   const [showCode, setShowCode] = useState(false);
   const panel = useId();
@@ -408,6 +411,11 @@ function Item({ problem: p, card, isNew, logged, sent, grade, solutions, today, 
           <span>{p.category}</span>
           {card && !logged && <span>last solved {ago(card.last, today)}</span>}
         </div>
+        {note && (
+          <p className="small note">
+            <span className="soft">Your note from {ago(note.date, today)}:</span> {maskSiteName(note.note)}
+          </p>
+        )}
         <div className="row">
           {refs.length > 0 && (
             <button aria-expanded={showCode} aria-controls={panel} onClick={() => setShowCode((v) => !v)}>

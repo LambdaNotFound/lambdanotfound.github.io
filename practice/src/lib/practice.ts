@@ -50,6 +50,8 @@ export interface LogEntry {
   date: string;
   id: string;
   grade: Grade;
+  // What went wrong, when the comment said so: "54 hard (needed a hint)".
+  note?: string;
   // The card and deferral before this log, which `sr.py undo` restores.
   // Entries logged before 11-25-2026 have none.
   prev?: { card: Card | null; deferred: unknown };
@@ -125,6 +127,17 @@ export function loggedSince(state: State, id: string, since: string): LogEntry |
     if (e.id === id && e.date >= since && (!hit || e.date >= hit.date)) hit = e;
   }
   return hit;
+}
+
+/**
+ * The latest log of a problem that came with a note, which sr.py's last_note
+ * also prints beside the problem in the plan's issue.
+ */
+export function lastNote(state: State, id: string): { date: string; note: string } | undefined {
+  for (const e of [...state.log].reverse()) {
+    if (e.id === id && e.note) return { date: e.date, note: e.note };
+  }
+  return undefined;
 }
 
 // --- logging ---
