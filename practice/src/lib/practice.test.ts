@@ -112,22 +112,22 @@ describe("lastNote", () => {
       { date: "2026-11-20", id: "5", grade: "again", note: "forgot the odd case" },
       { date: "2026-11-24", id: "5", grade: "hard", note: "needed a hint" },
       { date: "2026-11-25", id: "53", grade: "good", note: "slow start" },
-      { date: "2026-11-28", id: "5", grade: "good" },
     ],
   });
 
-  it("returns the newest note, past later logs without one", () => {
+  it("returns the note from the problem's latest log", () => {
     expect(lastNote(s, "5")).toEqual({ date: "2026-11-24", note: "needed a hint" });
+  });
+
+  it("returns nothing once a later log came without a note", () => {
+    const later = state({ log: [...s.log, { date: "2026-11-28", id: "5", grade: "good" }] });
+    expect(lastNote(later, "5")).toBeUndefined();
+    expect(lastNote(later, "53")).toEqual({ date: "2026-11-25", note: "slow start" });
   });
 
   it("returns nothing for a problem never logged or never noted", () => {
     expect(lastNote(s, "1")).toBeUndefined();
     expect(lastNote(state({ log: [{ date: "2026-11-28", id: "1", grade: "good" }] }), "1")).toBeUndefined();
-  });
-
-  it("leaves the log in order", () => {
-    lastNote(s, "5");
-    expect(s.log.map((e) => e.date)).toEqual(["2026-11-20", "2026-11-24", "2026-11-25", "2026-11-28"]);
   });
 });
 

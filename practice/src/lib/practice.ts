@@ -130,14 +130,13 @@ export function loggedSince(state: State, id: string, since: string): LogEntry |
 }
 
 /**
- * The latest log of a problem that came with a note, which sr.py's last_note
- * also prints beside the problem in the plan's issue.
+ * The note from a problem's latest log, if it came with one. A later log
+ * without a note clears it, the rule sr.py's last_note follows for the plan's
+ * issue.
  */
 export function lastNote(state: State, id: string): { date: string; note: string } | undefined {
-  for (const e of [...state.log].reverse()) {
-    if (e.id === id && e.note) return { date: e.date, note: e.note };
-  }
-  return undefined;
+  const e = state.log.filter((e) => e.id === id).at(-1);
+  return e?.note ? { date: e.date, note: e.note } : undefined;
 }
 
 // --- logging ---
