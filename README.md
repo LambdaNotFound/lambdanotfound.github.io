@@ -23,7 +23,10 @@ npm ci
 npm run dev     # http://localhost:5173/practice/, reading the live data
 npm test        # Vitest, pure logic in src/lib/
 npm run build   # type check, then build to practice/dist
+npm run test:browser   # drive the built page in headless Chrome
 ```
+
+`npm run test:browser` builds the working tree and the last commit, opens the page in many sizes against the clone of GoCode beside this one, and saves screenshots in `practice/browser/shots/`. It needs Google Chrome and clones of GoCode and system-design; `practice/browser/run.mjs` says how to point it elsewhere. GitHub is blocked in it, so it never logs anything.
 
 `VITE_DATA_BASE=http://localhost:8000/ npm run build` makes a build that reads the data from another base URL, for testing against fixture files.
 
