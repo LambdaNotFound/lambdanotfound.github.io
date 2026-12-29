@@ -250,6 +250,30 @@ export function servedIds(state: State): Set<string> {
   return out;
 }
 
+export interface Memory {
+  group: "fresh" | "fading" | "faded" | "shown" | "unseen";
+  /** How dark its number prints; undefined for a problem never logged. */
+  ink?: number;
+  detail: string;
+}
+
+/** Where one problem stands: `served` is servedIds(state), worked out once per page. */
+export function memory(state: State, served: Set<string>, id: string, today: string): Memory {
+  const card = state.cards[id];
+  if (!card) {
+    return served.has(id)
+      ? { group: "shown", detail: "shown before, never logged" }
+      : { group: "unseen", detail: "not seen yet" };
+  }
+  const r = retention(card, today);
+  const due = card.due <= today ? "due now" : `next review ${formatDate(card.due)}`;
+  return {
+    group: r >= 0.9 ? "fresh" : r >= 0.3 ? "fading" : "faded",
+    ink: inkAlpha(r),
+    detail: `last solved ${formatDate(card.last)}, ${due}, about ${Math.round(r * 100)}% remembered`,
+  };
+}
+
 /** Categories, largest first, each with its problems in deck order. */
 export function byCategory(problems: Problem[]): [string, Problem[]][] {
   const groups = new Map<string, Problem[]>();
@@ -263,24 +287,46 @@ export function byCategory(problems: Problem[]): [string, Problem[]][] {
 
 // --- links to the user's own solutions ---
 
+/** One row of GoCode's README index. A problem solved two ways has two. */
+export interface Row {
+  section: string; // the first column: "Shortest Path (Dijkstra)"
+  id: string;
+  title: string;
+  slug: string;
+  url: string;
+  paths: string[]; // solution files, in column order (Go, Python, Rust)
+}
+
 /**
- * Maps a problem slug to the solution files that GoCode's README index links
- * for it, in column order (Go, Python, Rust). Rows look like:
+ * The rows of GoCode's README index. They look like:
  *   | Tag | 1. Two Sum | [..](https://<site>/problems/two-sum/) | [go](go/dsa/x.go#L6) | [py](python/dsa/x.py#L7) | [rs](rust/dsa/x.rs#L7) |
  */
-export function parseSolutions(readme: string): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+export function parseRows(readme: string): Row[] {
+  const out: Row[] = [];
   for (const line of readme.split("\n")) {
     const cells = line.split("|");
     const at = cells.findIndex((c) => /\/problems\/[a-z0-9-]+/.test(c));
     if (at < 0) continue;
-    const slug = cells[at].match(/\/problems\/([a-z0-9-]+)/)![1];
-    const paths = cells
-      .slice(at + 1)
-      .flatMap((c) => [...c.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]))
-      .filter((p) => !/^[a-z]+:/i.test(p));
-    if (paths.length && !out.has(slug)) out.set(slug, paths);
+    const name = (cells[at - 1] ?? "").match(/^\s*(\d+)\.\s*(.*?)\s*$/);
+    out.push({
+      section: (cells[at - 2] ?? "").trim(),
+      id: name?.[1] ?? "",
+      title: name?.[2] ?? "",
+      slug: cells[at].match(/\/problems\/([a-z0-9-]+)/)![1],
+      url: cells[at].match(/\]\((https:[^)\s]+)\)/)?.[1] ?? "",
+      paths: cells
+        .slice(at + 1)
+        .flatMap((c) => [...c.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]))
+        .filter((p) => !/^[a-z]+:/i.test(p)),
+    });
   }
+  return out;
+}
+
+/** Maps a problem slug to its solution files, from its first row that links any. */
+export function parseSolutions(rows: Row[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { slug, paths } of rows) if (paths.length && !out.has(slug)) out.set(slug, paths);
   return out;
 }
 

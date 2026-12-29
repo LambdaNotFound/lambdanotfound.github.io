@@ -12,10 +12,13 @@ import {
   logIssueUrl,
   lastNote,
   loggedSince,
+  memory,
   pacificNow,
+  parseRows,
   parseSolutions,
   pickView,
   retention,
+  servedIds,
   slipLines,
   type Problem,
   type State,
@@ -181,6 +184,21 @@ describe("memory board", () => {
     expect(inkAlpha(0.1)).toBe(0.06);
   });
 
+  it("says where a problem stands: logged, only shown, or not seen", () => {
+    const s = state({ cards: { "1": card }, served: { "2026-11-20": { review: ["1"], new: ["53"] } } });
+    const at = (id: string, date: string) => memory(s, servedIds(s), id, date);
+    expect(at("1", "2026-11-30")).toEqual({
+      group: "fresh",
+      ink: inkAlpha(0.9),
+      detail: "last solved Fri, Nov 20, due now, about 90% remembered",
+    });
+    expect(at("1", "2026-11-21")).toMatchObject({ detail: expect.stringContaining("next review Mon, Nov 30") });
+    expect(at("1", "2026-12-20").group).toBe("fading");
+    expect(at("1", "2027-06-01")).toMatchObject({ group: "faded", ink: 0.06 });
+    expect(at("53", "2026-11-30")).toEqual({ group: "shown", detail: "shown before, never logged" });
+    expect(at("2", "2026-11-30")).toEqual({ group: "unseen", detail: "not seen yet" });
+  });
+
   it("groups problems by category, largest first", () => {
     const p = (id: string, category: string): Problem =>
       ({ id, category, title: id, slug: id, difficulty: "E", url: "" });
@@ -201,7 +219,7 @@ describe("parseSolutions", () => {
     "| Stack | 20. Valid Parentheses | [L](https://example.com/problems/valid-parentheses/) | | [stack.py](python/stack_queue/stack.py#L3) |",
     "| Tree | 100. Same Tree | [L](https://example.com/problems/same-tree/) | | |",
   ].join("\n");
-  const map = parseSolutions(readme);
+  const map = parseSolutions(parseRows(readme));
 
   it("keeps each problem's first row, Go before Python", () => {
     expect(map.get("two-sum")).toEqual(["golang/hashmap/hashmap.go#L6", "python/hashmap/hashmap.py#L7"]);
@@ -210,7 +228,7 @@ describe("parseSolutions", () => {
 
   it("reads a Rust column after Python", () => {
     const row = "| Hash Table | 1. Two Sum | [L](https://example.com/problems/two-sum/) | [a](go/dsa/h.go#L6) | [b](python/dsa/h.py#L7) | [c](rust/dsa/h.rs#L7) |";
-    expect(parseSolutions(row).get("two-sum")).toEqual(["go/dsa/h.go#L6", "python/dsa/h.py#L7", "rust/dsa/h.rs#L7"]);
+    expect(parseSolutions(parseRows(row)).get("two-sum")).toEqual(["go/dsa/h.go#L6", "python/dsa/h.py#L7", "rust/dsa/h.rs#L7"]);
   });
 
   it("skips rows without a solution and non-table text", () => {

@@ -418,6 +418,59 @@ a.fact:hover { border-color: var(--ink); }
 
 .dfoot { display: grid; gap: 6px; max-width: 70ch; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
 
+/* ---------- Mind Map tab ---------- */
+.find { position: relative; max-width: 24rem; }
+.find input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font: 400 16px/1.2 var(--body);
+}
+.find input::placeholder { color: var(--soft); opacity: 1; }
+.hits { position: absolute; z-index: 20; inset: 48px 0 auto; background: var(--sheet); border: 1px solid var(--ink); border-radius: 3px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+.hits button { width: 100%; display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 2px 8px; padding: 9px 12px; border: 0; border-radius: 0; line-height: 1.3; text-align: left; }
+.hits button:hover, .hits button:focus-visible { background: var(--tint); }
+.hits button .soft { grid-column: 2; font-size: 13px; font-weight: 400; }
+.hits p { padding: 9px 12px; }
+.hits p:empty { display: none; }
+
+/* The page itself keeps a clicked node in place; the browser doing it too would move it twice. */
+.mm { display: grid; gap: 24px; min-width: 0; overflow-anchor: none; }
+.node { width: 100%; min-height: 40px; gap: 8px; padding: 7px 11px; background: var(--sheet); line-height: 1.25; text-align: left; }
+.node > span { min-width: 0; overflow-wrap: anywhere; }
+.node .c { flex: none; margin-left: auto; padding-left: 8px; font: 400 13px/1 var(--num); color: var(--soft); }
+.n { font: 600 13px/1.3 var(--num); font-variant-numeric: tabular-nums; }
+.node .n.ink { padding: 3px 5px; border: 1px solid rgb(var(--ink-rgb) / 0.35); border-radius: 2px; background: rgb(var(--ink-rgb) / var(--a)); }
+.node .n.dark { color: var(--sheet); }
+
+.tree { position: relative; display: grid; grid-template-columns: 64px 1.05fr 1fr 1.2fr 1.35fr; gap: 0 38px; align-items: start; }
+.tree svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: color-mix(in srgb, var(--soft) 45%, var(--paper)); stroke-width: 1.5; }
+.tree svg .on { stroke: var(--mark); stroke-width: 2.5; }
+.col { position: relative; display: grid; gap: 6px; min-width: 0; animation: view-in 180ms ease-out; }
+.root { display: grid; place-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 700 17px/1 var(--display); text-align: center; }
+.root small { font: 400 12px/1.2 var(--num); }
+.tree .node[aria-expanded="true"], .node[aria-pressed="true"] { background: var(--tint); border-color: var(--ink); box-shadow: inset 3px 0 0 var(--mark); }
+
+.outline { list-style: none; min-width: 0; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.outline .outline { margin-left: 14px; padding-left: 4px; border: 0; border-left: 2px solid var(--mark); }
+.outline .node { min-height: 44px; border-width: 0 0 1px; border-radius: 0; }
+.outline .node:not([aria-pressed="true"]) { background: none; border-color: var(--line); }
+.outline .node:not(.leaf)::before { content: "▸"; font-size: 13px; color: var(--soft); }
+.outline .node[aria-expanded="true"]::before { content: "▾"; }
+
+.found { display: grid; gap: 12px; min-width: 0; padding: 18px; scroll-margin-block: 16px; background: var(--sheet); border: 1px solid var(--line); border-radius: 3px; }
+.outline .found { padding: 14px; border-top: 0; }
+.found h2 { overflow-wrap: anywhere; }
+.found h2 a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.found h2 a:hover { text-decoration-color: currentColor; }
+.jump { display: inline; min-height: 0; padding: 0; border: 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) { .col { animation: none; } }
+
 @media (max-width: 1100px) {
   .dbody { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .steps { top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; background: var(--paper); border-bottom: 1px solid var(--line); scrollbar-width: none; }
@@ -429,8 +482,14 @@ a.fact:hover { border-color: var(--ink); }
 @media (max-width: 760px) {
   .shell { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .rail { position: static; grid-template-columns: auto 1fr; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; }
-  .tabs { grid-template-columns: 1fr 1fr; justify-self: end; width: min(100%, 15rem); }
-  .tabs a { justify-content: center; padding: 9px 10px; }
+  .tabs { grid-template-columns: repeat(3, auto); justify-self: end; }
+  .tabs a { justify-content: center; padding: 9px 10px; white-space: nowrap; }
   .entity .f { grid-template-columns: 7rem minmax(0, 1fr); }
   .entity .why { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  /* Three tabs fit a phone only without the icons and the name beside the logo. */
+  .rail { padding-left: 8px; }
+  .brand { padding-inline: 0; }
+  .brand span, .tabs a svg { display: none; }
 }

@@ -3,7 +3,6 @@ import {
   lazy,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -13,7 +12,10 @@ import {
   type Dispatch,
   type ReactNode,
 } from "react";
-import { loadData, loadSource, type Loaded } from "./lib/data";
+import { MindMap } from "./MindMap";
+import { Solution } from "./Solution";
+import { inkClass, inkStyle } from "./ink";
+import { loadData, type Loaded } from "./lib/data";
 import {
   DIFFICULTY_NAME,
   GRADES,
@@ -22,19 +24,17 @@ import {
   daysBetween,
   findDailyIssue,
   formatDate,
-  inkAlpha,
   issueListRequest,
   lastNote,
   logIssueError,
   logIssueRequest,
   logIssueUrl,
   loggedSince,
+  memory,
   pacificNow,
   pickView,
-  retention,
   servedIds,
   slipLines,
-  sourceUrl,
   type Card,
   type DailyIssue,
   type Grade,
@@ -52,14 +52,7 @@ import {
   saveToken,
   type Action,
 } from "./lib/session";
-import {
-  LANG_NAME,
-  extractSnippet,
-  maskSiteName,
-  parseSourceRef,
-  type SourceRef,
-  type Snippet,
-} from "./lib/snippet";
+import { maskSiteName } from "./lib/snippet";
 
 // Coming back to the tab after this long fetches the data again.
 const STALE_MS = 2 * 60_000;
@@ -69,36 +62,38 @@ const DesignTab = lazy(() => import("./Design"));
 
 // --- tabs ---
 
-/** #coding (or no hash), #design for the list of designs, #design/<slug> for one. */
-type Route = { tab: "coding" } | { tab: "design"; slug: string };
+/** #coding (or no hash), #design for the list of designs, #design/<slug> for one, #map. */
+type Route = { tab: "coding" } | { tab: "design"; slug: string } | { tab: "map" };
 
 function readRoute(): Route {
   const h = decodeURIComponent(location.hash.replace(/^#/, ""));
   if (h === "design") return { tab: "design", slug: "" };
   if (h.startsWith("design/")) return { tab: "design", slug: h.slice("design/".length) };
-  return { tab: "coding" };
+  return { tab: h === "map" ? "map" : "coding" };
 }
 
-const routeKey = (r: Route) => (r.tab === "coding" ? "coding" : `design/${r.slug}`);
-const routeHref = (r: Route) =>
-  r.tab === "coding" ? "#coding" : r.slug ? `#design/${encodeURIComponent(r.slug)}` : "#design";
+const routeKey = (r: Route) => (r.tab === "design" ? `design/${r.slug}` : r.tab);
 
 /**
- * The tab rail and the two views. Both views stay mounted once opened, so
- * switching keeps grades, open code panels and each view's scroll position;
- * the incoming view fades in and the rail's highlight slides to its tab.
+ * The tab rail and the views. A view stays mounted once opened, so switching
+ * keeps grades, open code panels, the map's open branch and each view's
+ * scroll position; the incoming view fades in and the rail's highlight
+ * slides to its tab.
  */
 export default function App() {
   const [route, setRoute] = useState(readRoute);
+  const practice = usePractice();
   // The Design tab opens on the design you last had open there, or on the list.
-  const [lastSlug, setLastSlug] = useState("");
-  const [designSeen, setDesignSeen] = useState(false);
+  const [lastSlug, setLastSlug] = useState(route.tab === "design" ? route.slug : "");
+  const [designSeen, setDesignSeen] = useState(route.tab === "design");
+  const [mapSeen, setMapSeen] = useState(route.tab === "map");
   const designSlug = route.tab === "design" ? route.slug : lastSlug;
   const designOpened = designSeen || route.tab === "design";
+  const mapOpened = mapSeen || route.tab === "map";
   const scrolls = useRef<Record<string, number>>({});
   const shown = useRef(routeKey(route));
-  const views = useRef<Record<Route["tab"], HTMLDivElement | null>>({ coding: null, design: null });
-  const tabs = useRef<Record<Route["tab"], HTMLAnchorElement | null>>({ coding: null, design: null });
+  const views = useRef<Record<Route["tab"], HTMLDivElement | null>>({ coding: null, design: null, map: null });
+  const tabs = useRef<Record<Route["tab"], HTMLAnchorElement | null>>({ coding: null, design: null, map: null });
   const highlight = useRef<HTMLSpanElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -130,6 +125,7 @@ export default function App() {
       setLastSlug(route.slug);
       setDesignSeen(true);
     }
+    if (route.tab === "map") setMapSeen(true);
     if (tabChanged) {
       const view = views.current[route.tab];
       view?.classList.remove("enter");
@@ -142,10 +138,12 @@ export default function App() {
   useEffect(() => {
     // The highlight slides only after it has been placed once.
     const id = requestAnimationFrame(() => setReady(true));
-    window.addEventListener("resize", placeHighlight);
+    // The tabs change size with the window, and once the web fonts arrive.
+    const ro = new ResizeObserver(placeHighlight);
+    for (const tab of Object.values(tabs.current)) if (tab) ro.observe(tab);
     return () => {
       cancelAnimationFrame(id);
-      window.removeEventListener("resize", placeHighlight);
+      ro.disconnect();
     };
   }, [placeHighlight]);
 
@@ -162,6 +160,21 @@ export default function App() {
     </div>
   );
 
+  const link = (tab: Route["tab"], href: string, name: string, icon: ReactNode) => (
+    <a
+      href={href}
+      aria-current={route.tab === tab ? "page" : undefined}
+      ref={(el) => {
+        tabs.current[tab] = el;
+      }}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon}
+      </svg>
+      {name}
+    </a>
+  );
+
   return (
     <div className="shell">
       <nav className="rail" aria-label="Practice">
@@ -172,41 +185,44 @@ export default function App() {
             <rect x="7" y="15" width="13" height="3" rx="1.5" fill="var(--paper)" />
             <rect x="7" y="21" width="8" height="3" rx="1.5" fill="var(--paper)" opacity=".5" />
           </svg>
-          Practice
+          <span>Practice</span>
         </div>
         <div className={ready ? "tabs ready" : "tabs"}>
           <span className="hl" ref={highlight} aria-hidden="true" />
-          <a
-            href="#coding"
-            aria-current={route.tab === "coding" ? "page" : undefined}
-            ref={(el) => {
-              tabs.current.coding = el;
-            }}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M8 6 2 12l6 6M16 6l6 6-6 6" />
-            </svg>
-            Coding
-          </a>
-          <a
-            href={routeHref({ tab: "design", slug: designSlug })}
-            aria-current={route.tab === "design" ? "page" : undefined}
-            ref={(el) => {
-              tabs.current.design = el;
-            }}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {link("coding", "#coding", "Coding", <path d="M8 6 2 12l6 6M16 6l6 6-6 6" />)}
+          {link(
+            "design",
+            designSlug ? `#design/${encodeURIComponent(designSlug)}` : "#design",
+            "Design",
+            <>
               <rect x="3" y="3" width="7" height="6" rx="1" />
               <rect x="14" y="15" width="7" height="6" rx="1" />
               <rect x="14" y="3" width="7" height="6" rx="1" />
               <path d="M10 6h4M17.5 9v6" />
-            </svg>
-            Design
-          </a>
+            </>,
+          )}
+          {link(
+            "map",
+            "#map",
+            "Mind Map",
+            <>
+              <circle cx="5" cy="12" r="3" />
+              <circle cx="19" cy="5" r="2.5" />
+              <circle cx="19" cy="19" r="2.5" />
+              <path d="M8 12h3c4 0 1.5-7 5.5-7M11 12c4 0 1.5 7 5.5 7" />
+            </>,
+          )}
         </div>
       </nav>
       <main className="views">
-        {view("coding", <Coding />)}
+        {view(
+          "coding",
+          practice.data ? (
+            <Page data={practice.data} />
+          ) : (
+            <Waiting crumb={formatDate(pacificNow(new Date()).date)} title="Daily Practice" {...practice} />
+          ),
+        )}
         {designOpened &&
           view(
             "design",
@@ -214,14 +230,35 @@ export default function App() {
               <DesignTab slug={designSlug} active={route.tab === "design"} />
             </Suspense>,
           )}
+        {mapOpened &&
+          view(
+            "map",
+            practice.data?.map.kids.length ? (
+              <MindMap data={practice.data} active={route.tab === "map"} />
+            ) : (
+              <Waiting
+                crumb="Problems by technique"
+                title="Mind Map"
+                {...practice}
+                error={practice.error || (practice.data ? "GoCode's mind map did not arrive, or its format changed" : "")}
+              />
+            ),
+          )}
       </main>
     </div>
   );
 }
 
-// --- the Coding tab: today's plan ---
+// --- GoCode's data, for the Coding and Mind Map tabs ---
 
-function Coding() {
+interface Practice {
+  data: Loaded | null;
+  error: string;
+  loading: boolean;
+  load: () => Promise<void>;
+}
+
+function usePractice(): Practice {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [loadedAt, setLoadedAt] = useState(0);
@@ -252,30 +289,36 @@ function Coding() {
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [load, loadedAt]);
 
-  // Coming back to the tab refreshes the data, so a loaded page needs no
-  // button for it. Only a first load that failed offers to try again.
-  if (!data) {
-    return (
-      <>
-        <header>
-          <p className="crumb">{formatDate(pacificNow(new Date()).date)}</p>
-          <h1>Daily Practice</h1>
-        </header>
-        {error ? (
-          <p className="small soft footer">
-            <span className="err">Could not load the data: {error}</span>
-            <button onClick={() => void load()} disabled={loading}>
-              {loading ? "Loading…" : "Try again"}
-            </button>
-          </p>
-        ) : (
-          <p className="soft">Loading…</p>
-        )}
-      </>
-    );
-  }
-  return <Page data={data} />;
+  return { data, error, loading, load };
 }
+
+/**
+ * A view with nothing to show yet. Coming back to the tab refreshes the data,
+ * so a loaded page needs no button for it: only a load that failed offers to
+ * try again.
+ */
+function Waiting({ crumb, title, error, loading, load }: { crumb: string; title: string } & Omit<Practice, "data">) {
+  return (
+    <>
+      <header>
+        <p className="crumb">{crumb}</p>
+        <h1>{title}</h1>
+      </header>
+      {error ? (
+        <p className="small soft footer">
+          <span className="err">Could not load the data: {error}</span>
+          <button onClick={() => void load()} disabled={loading}>
+            {loading ? "Loading…" : "Try again"}
+          </button>
+        </p>
+      ) : (
+        <p className="soft">Loading…</p>
+      )}
+    </>
+  );
+}
+
+// --- the Coding tab: today's plan ---
 
 function Page({ data }: { data: Loaded }) {
   const { problems, state, solutions } = data;
@@ -393,9 +436,6 @@ interface ItemProps {
 }
 
 function Item({ problem: p, card, isNew, logged, note, sent, grade, solutions, today, dispatch }: ItemProps) {
-  const refs = useMemo(() => solutions.flatMap((link) => parseSourceRef(link) ?? []), [solutions]);
-  const [showCode, setShowCode] = useState(false);
-  const panel = useId();
   return (
     <li className="item">
       <div className="no">{p.id}</div>
@@ -416,17 +456,7 @@ function Item({ problem: p, card, isNew, logged, note, sent, grade, solutions, t
             <span className="soft">Your note from {ago(note.date, today)}:</span> {maskSiteName(note.note)}
           </p>
         )}
-        <div className="row">
-          {refs.length > 0 && (
-            <button aria-expanded={showCode} aria-controls={panel} onClick={() => setShowCode((v) => !v)}>
-              {showCode ? "Hide code" : "Show code"}
-            </button>
-          )}
-          {solutions[0] && (
-            <a className="btn" href={sourceUrl(solutions[0])} target="_blank" rel="noopener noreferrer">
-              My solution
-            </a>
-          )}
+        <Solution links={solutions}>
           {(logged ? logged.date === today : sent) && !grade && (
             // For a comment never posted, or a grade to change: GoCode keeps
             // the last log of a problem on a day, so only a log from today
@@ -441,8 +471,7 @@ function Item({ problem: p, card, isNew, logged, note, sent, grade, solutions, t
               Grade again
             </button>
           )}
-        </div>
-        {showCode && <Code id={panel} refs={refs} />}
+        </Solution>
         {grade ? null : sent && sent !== logged?.grade ? (
           <p className="status">
             Sent as <b className={sent}>{sent}</b>. It shows as logged a few minutes after it reaches GitHub.
@@ -468,69 +497,6 @@ function Item({ problem: p, card, isNew, logged, note, sent, grade, solutions, t
         )}
       </div>
     </li>
-  );
-}
-
-type CodeView = { html: string; snippet: Snippet } | { error: string };
-
-/** Fetches the file, cuts this problem's solution out of it, and highlights it. */
-async function renderSnippet(ref: SourceRef): Promise<CodeView> {
-  try {
-    // shiki loads while the file downloads.
-    const [source, { highlight }] = await Promise.all([loadSource(ref.path), import("./lib/highlight")]);
-    const snippet = extractSnippet(source, ref.line, ref.lang);
-    return { snippet, html: await highlight(maskSiteName(snippet.code), ref.lang) };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-const refKey = (r: SourceRef) => `${r.path}#L${r.line}`;
-
-/** The solution's code, one language at a time, as the README links it. */
-function Code({ id, refs }: { id: string; refs: SourceRef[] }) {
-  const [pick, setPick] = useState(0);
-  const [views, setViews] = useState<Record<string, CodeView>>({});
-  const ref = refs[Math.min(pick, refs.length - 1)];
-  const key = refKey(ref);
-  const view = views[key];
-
-  useEffect(() => {
-    if (views[key]) return;
-    let live = true;
-    void renderSnippet(ref).then((v) => {
-      if (live) setViews((all) => ({ ...all, [key]: v }));
-    });
-    return () => {
-      live = false;
-    };
-  }, [key, ref, views]);
-
-  const range = view && "snippet" in view ? `#L${view.snippet.first}-L${view.snippet.last}` : "";
-  return (
-    <div className="code" id={id}>
-      <div className="row small soft">
-        {refs.length > 1 && (
-          <span className="row" role="group" aria-label="Language">
-            {refs.map((r, i) => (
-              <button key={refKey(r)} className="lang" aria-pressed={r === ref} onClick={() => setPick(i)}>
-                {LANG_NAME[r.lang]}
-              </button>
-            ))}
-          </span>
-        )}
-        <a href={sourceUrl(ref.path + range)} target="_blank" rel="noopener noreferrer" className="path">
-          {ref.path}
-        </a>
-      </div>
-      {!view ? (
-        <p className="small soft">Loading code…</p>
-      ) : "error" in view ? (
-        <p className="small err">Could not load the code: {view.error}</p>
-      ) : (
-        <div className="src" dangerouslySetInnerHTML={{ __html: view.html }} />
-      )}
-    </div>
   );
 }
 
@@ -742,31 +708,15 @@ function Board({ problems, state, today, planIds }: { problems: Problem[]; state
       <span>{category}</span>
       <div className="tiles">
         {ps.map((p) => {
-          const card = state.cards[p.id];
-          let cls = "t";
-          let style: CSSProperties | undefined;
-          let detail: string;
-          if (card) {
-            const r = retention(card, today);
-            const a = inkAlpha(r);
-            cls += a > 0.55 ? " ink dark" : " ink";
-            style = { "--a": a.toFixed(2) } as CSSProperties;
-            tally[r >= 0.9 ? "fresh" : r >= 0.3 ? "fading" : "faded"]++;
-            const due = card.due <= today ? "due now" : `next review ${formatDate(card.due)}`;
-            detail = `last solved ${formatDate(card.last)}, ${due}, about ${Math.round(r * 100)}% remembered`;
-          } else if (served.has(p.id)) {
-            cls += " seen";
-            tally.shown++;
-            detail = "shown before, never logged";
-          } else {
-            tally.unseen++;
-            detail = "not seen yet";
-          }
+          const { group, ink, detail } = memory(state, served, p.id, today);
+          tally[group]++;
+          let cls = inkClass("t", ink);
+          if (group === "shown") cls += " seen";
           if (planIds.includes(p.id)) cls += " today";
           const label = `#${p.id} ${p.title} (${DIFFICULTY_NAME[p.difficulty]}): ${detail}`;
           const show = () => setInfo(label);
           return (
-            <button key={p.id} className={cls} style={style} aria-label={label} onMouseEnter={show} onFocus={show} onClick={show}>
+            <button key={p.id} className={cls} style={inkStyle(ink)} aria-label={label} onMouseEnter={show} onFocus={show} onClick={show}>
               {p.id}
             </button>
           );
