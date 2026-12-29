@@ -273,7 +273,6 @@ header .lead { max-width: 65ch; }
 }
 
 /* ---------- Design tab ---------- */
-.dhead { display: grid; gap: 14px; }
 .row.spread { justify-content: space-between; align-items: baseline; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fact { font: 500 13px/1 var(--num); padding: 6px 8px; background: var(--sheet); border: 1px solid var(--line); border-radius: 3px; color: var(--ink); text-decoration: none; }

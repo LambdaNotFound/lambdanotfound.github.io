@@ -34,7 +34,7 @@ export default function DesignTab({ slug, active }: { slug: string; active: bool
   if (!design) {
     return (
       <>
-        <header className="dhead">
+        <header>
           <p className="crumb">
             <a href="#design">Designs</a>
           </p>
@@ -52,7 +52,7 @@ export default function DesignTab({ slug, active }: { slug: string; active: bool
 function DesignIndex() {
   return (
     <>
-      <header className="dhead">
+      <header>
         <p className="crumb">System design</p>
         <h1>Designs</h1>
         <p className="soft measure">
@@ -437,7 +437,7 @@ function DesignPage({ d, active }: { d: Design; active: boolean }) {
   return (
     <ChipContext.Provider value={chips}>
       <div className="design">
-        <header className="dhead">
+        <header>
           <p className="crumb">
             <a href="#design">Designs</a> / {d.title}
           </p>
