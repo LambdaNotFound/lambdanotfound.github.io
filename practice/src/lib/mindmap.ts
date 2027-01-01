@@ -1,4 +1,4 @@
-// Turns GoCode's dsa-mind-map.md into the tree the Mind Map tab opens: root,
+// Turns GoCode's dsa_mind_map.md into the tree the Mind Map tab opens: root,
 // families, tags, techniques, problems. Pure, like practice.ts, so Vitest
 // covers it.
 //

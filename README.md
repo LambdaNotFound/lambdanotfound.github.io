@@ -14,7 +14,7 @@ The rail on the left switches between Coding (the plan above), Design and Mind M
 
 ### The Mind Map tab
 
-Every solved problem by technique, from GoCode's [dsa-mind-map.md](https://github.com/LambdaNotFound/GoCode/blob/main/dsa-mind-map.md): click a family, a tag, a technique, then a problem. The problem's details link the solution that uses that technique and the tag's template, and list any other technique it is solved with. A problem you have logged has its number shaded the way the ink board shades it. The search box finds problems by number or name, and tags and techniques by name. The page reads the map on each visit, like the plan, so an edit pushed to GoCode shows within about five minutes. On a narrow screen the tree becomes an outline that opens in place.
+Every solved problem by technique, from GoCode's [dsa_mind_map.md](https://github.com/LambdaNotFound/GoCode/blob/main/dsa_mind_map.md): click a family, a tag, a technique, then a problem. The problem's details link the solution that uses that technique and the tag's template, and list any other technique it is solved with. A problem you have logged has its number shaded the way the ink board shades it. The search box finds problems by number or name, and tags and techniques by name. The page reads the map on each visit, like the plan, so an edit pushed to GoCode shows within about five minutes. On a narrow screen the tree becomes an outline that opens in place.
 
 ```bash
 cd practice

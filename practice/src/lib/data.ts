@@ -44,7 +44,7 @@ export async function loadData(): Promise<Loaded> {
     // Only for the links to solutions and the Mind Map tab; the plan works
     // without either file.
     get("README.md").then((r) => r.text()).catch(() => ""),
-    get("dsa-mind-map.md").then((r) => r.text()).catch(() => ""),
+    get("dsa_mind_map.md").then((r) => r.text()).catch(() => ""),
   ]);
   const rows = parseRows(readme);
   return { problems, state, solutions: parseSolutions(rows), map: parseMindMap(mindMap, rows) };

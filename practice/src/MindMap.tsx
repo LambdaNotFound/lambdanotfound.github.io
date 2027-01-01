@@ -1,4 +1,4 @@
-// The Mind Map tab: GoCode's dsa-mind-map.md as a tree that opens one branch
+// The Mind Map tab: GoCode's dsa_mind_map.md as a tree that opens one branch
 // at a time, from families down to the problems each technique solves.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";

@@ -48,7 +48,7 @@ PLANNED.log.push({ date: day(0), id: "20", grade: "hard", note: "needed a hint, 
 PLANNED.cards["20"] = { ease: 2.5, lapses: 0, reps: 3, interval: 5, last: day(0), due: day(5) };
 
 /** How many lines the map's boxes hold, counted without the page's parser. */
-const ENTRIES = readGoCode("dsa-mind-map.md")
+const ENTRIES = readGoCode("dsa_mind_map.md")
   .split("```mermaid")
   .slice(2) // the text before the first map, and the overview
   .flatMap((map) => [...map.matchAll(/\["`\*\*.+\*\*\n([^`]*)`"\]/g)])
@@ -350,7 +350,7 @@ async function arrivals(ok) {
   const back = await linked.run(() => document.querySelectorAll(".tabs a")[1].getAttribute("href"));
   ok("the Design tab remembers a design opened by its link", back === `#design/${DESIGN}`, back);
 
-  missing.add("dsa-mind-map.md");
+  missing.add("dsa_mind_map.md");
   const mapless = await chrome.newPage(1280, 800);
   await mapless.open(`${url}#map`);
   await mapless.until(() => /Could not load/.test(document.querySelector(".view:not(.off)")?.innerText ?? ""));
