@@ -499,7 +499,7 @@ function DesignPage({ d, active }: { d: Design; active: boolean }) {
             {step("lld", <LowLevelStep d={d} />)}
             <footer className="dfoot">
               <p>
-                Taken from <code>design-doc/{d.slug}/rfc.md</code> in the system-design repository. Not shown here:
+                Taken from <code>design_docs/{d.slug}/rfc.md</code> in the system-design repository. Not shown here:
                 Background, Work Breakdown, Appendix and References, which are in the{" "}
                 <a href={d.url} target="_blank" rel="noopener noreferrer">
                   full RFC

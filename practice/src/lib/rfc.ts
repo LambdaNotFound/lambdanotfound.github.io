@@ -1,6 +1,6 @@
 // Pure parser for the Design tab: no DOM, no fetch, so Vitest covers it.
 //
-// It reads an RFC from the system-design repository (design-doc/<slug>/rfc.md)
+// It reads an RFC from the system-design repository (design_docs/<slug>/rfc.md)
 // and sorts it into the steps of a system design interview. It relies on
 // the shape that repository's .claude/skills/new-design/rfc-spec.md fixes:
 // the section names, the `| ID | Requirement |` tables and the `| ID | Edge case |`
@@ -439,7 +439,7 @@ export function splitArchitecture(blocks: Block[]): { architecture: Block[]; res
 
 /** Everything the Design tab shows for one RFC. `ref` is the system-design commit, or "main". */
 export function parseRfc(md: string, slug: string, ref = "main"): Design {
-  const dir = `design-doc/${slug}`;
+  const dir = `design_docs/${slug}`;
   const url = `https://github.com/${DESIGNS_REPO}/blob/${ref}/${dir}/rfc.md`;
   const fix = (s: string) => absoluteLinks(s, dir, ref, url);
   const blocks = (lines: string[]) => parseBlocks(lines).map((b) => mapText(b, fix));
@@ -550,9 +550,9 @@ export function parseRfc(md: string, slug: string, ref = "main"): Design {
   };
 }
 
-/** The slug in a path such as "../../designs-src/design-doc/url-shortener/rfc.md". */
+/** The slug in a path such as "../../designs-src/design_docs/url-shortener/rfc.md". */
 export function slugOf(path: string): string {
-  return /design-doc\/([^/]+)\/rfc\.md$/.exec(path)?.[1] ?? path;
+  return /design_docs\/([^/]+)\/rfc\.md$/.exec(path)?.[1] ?? path;
 }
 
 // --- inline Markdown, as tokens the page turns into elements ---

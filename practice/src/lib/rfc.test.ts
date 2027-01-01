@@ -150,7 +150,7 @@ describe("parseRfc", () => {
   it("reads the header and the forcing question", () => {
     expect(d.title).toBe("Paste Bin");
     expect(d.status).toBe("Draft");
-    expect(d.url).toBe("https://github.com/LambdaNotFound/system-design/blob/abc123/design-doc/paste-bin/rfc.md");
+    expect(d.url).toBe("https://github.com/LambdaNotFound/system-design/blob/abc123/design_docs/paste-bin/rfc.md");
     expect(d.forcing).toBe("How to serve reads without touching the write path.");
     expect(d.summary).toBe("Anyone must store a text and read it back, at 1 million pastes a day.");
     expect(d.problem).toEqual([{ kind: "p", text: "Anyone must store a text and read it back, at 1 million pastes a day. Reads dwarf writes (NFR2)." }]);
@@ -219,7 +219,7 @@ describe("parseRfc", () => {
       kind: "p",
       text:
         "One service over one store. See [the note](https://github.com/LambdaNotFound/system-design/blob/abc123/concepts/caching.md#why)" +
-        " and [below](https://github.com/LambdaNotFound/system-design/blob/abc123/design-doc/paste-bin/rfc.md#api).",
+        " and [below](https://github.com/LambdaNotFound/system-design/blob/abc123/design_docs/paste-bin/rfc.md#api).",
     });
   });
 
@@ -291,7 +291,7 @@ describe("splitFlip", () => {
 
 describe("absoluteLinks", () => {
   it("leaves full URLs alone", () => {
-    expect(absoluteLinks("[x](https://example.com/a)", "design-doc/a", "main", "u")).toBe("[x](https://example.com/a)");
+    expect(absoluteLinks("[x](https://example.com/a)", "design_docs/a", "main", "u")).toBe("[x](https://example.com/a)");
   });
 });
 
@@ -387,7 +387,7 @@ describe("firstSentence and slugOf", () => {
   });
 
   it("finds the slug in a glob path", () => {
-    expect(slugOf("../../designs-src/design-doc/url-shortener/rfc.md")).toBe("url-shortener");
+    expect(slugOf("../../designs-src/design_docs/url-shortener/rfc.md")).toBe("url-shortener");
   });
 });
 

@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Every design-doc/<slug>/rfc.md in here is bundled into the Design
+      # Every design_docs/<slug>/rfc.md in here is bundled into the Design
       # tab (src/lib/designs.ts). The folder is git-ignored.
       - name: Check out the designs
         uses: actions/checkout@v7

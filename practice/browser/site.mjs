@@ -28,9 +28,9 @@ const DESIGNS = firstThatExists(
 );
 
 /** A design to open: the first one the build finds. */
-export const DESIGN = readdirSync(join(DESIGNS, "design-doc"))
+export const DESIGN = readdirSync(join(DESIGNS, "design_docs"))
   .sort()
-  .find((slug) => existsSync(join(DESIGNS, "design-doc", slug, "rfc.md")));
+  .find((slug) => existsSync(join(DESIGNS, "design_docs", slug, "rfc.md")));
 
 export const readGoCode = (path) => readFileSync(join(GOCODE, path), "utf8");
 
