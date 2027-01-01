@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal GitHub Pages site. The root `index.html` is a placeholder. The real content is the Daily Practice page in `practice/` (Vite, React 19, TypeScript, plain CSS, Vitest), served at https://lambdanotfound.github.io/practice/. It has three tabs on a rail at the left: Coding (`#coding`, the daily plan), Design (`#design`, `#design/<slug>`, the system designs) and Mind Map (`#map`, the solved problems by technique). See [README.md](README.md) for the data flow and the dev commands.
+Personal GitHub Pages site. The root `index.html` is a placeholder. The real content is the Daily Practice page in `practice/` (Vite, React 19, TypeScript, plain CSS, Vitest), served at https://lambdanotfound.github.io/practice/. It has three tabs on a rail at the left: Coding (`#coding`, the daily plan), Design (`#design`, `#design/<slug>`, the system designs) and Mind Map (`#map`, the problems by technique; ○ marks one not solved yet). See [README.md](README.md) for the data flow and the dev commands.
 
 ## Rules for the page
 

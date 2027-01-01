@@ -182,7 +182,9 @@ async function openEveryNode() {
       if (!number) continue; // not a numbered problem, so nothing links it
       const problem = number.textContent;
       if (!$(".found h2").textContent.startsWith(`${problem}. `)) wrong.push(`${id} shows another problem's title`);
-      if (!/^(Show code|My solution)/.test($(".found .row").textContent)) wrong.push(`${id} has no solution`);
+      const unsolved = node.textContent.includes("○"); // the map's mark for a problem not solved yet
+      const solved = /^(Show code|My solution)/.test($(".found .row").textContent);
+      if (solved === unsolved) wrong.push(`${id} ${solved ? "is marked ○ but has a solution" : "has no solution"}`);
       if (number.matches(".ink")) shaded.add(problem);
     }
   };
