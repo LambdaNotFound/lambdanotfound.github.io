@@ -20,6 +20,8 @@ export interface MapNode {
   template?: { name: string; path: string };
   /** Set on the last level only. */
   problem?: MapProblem;
+  /** In the knowledge map, set on the last level: the place in the Learning tab. */
+  href?: string;
 }
 
 export interface MapProblem {
@@ -29,6 +31,9 @@ export interface MapProblem {
   links: string[]; // the solution that uses this technique, as the README links it
   twice: boolean; // marked ⇄: in more than one box, one per way it is solved
 }
+
+/** The knowledge map's link to a chapter as a whole, beside the links to its sections. */
+export const WHOLE = "Whole chapter";
 
 const BOX = '      ["`';
 const END = '`"]';
@@ -174,7 +179,7 @@ export function nodesAt(root: MapNode, path: Path): MapNode[] {
 /** Opening a technique that holds a single problem opens the problem too. */
 export function openPath(root: MapNode, path: Path): Path {
   const node = nodesAt(root, path).at(-1);
-  return path.length === PROBLEM_DEPTH - 1 && node?.kids.length === 1 ? [...path, 0] : path;
+  return path.length === PROBLEM_DEPTH - 1 && node?.kids.length === 1 && node.kids[0].problem ? [...path, 0] : path;
 }
 
 /** Where a click on a node leads: into it, or back out when it was open. */

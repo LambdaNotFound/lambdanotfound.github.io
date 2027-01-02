@@ -1,5 +1,7 @@
-// The Mind Map tab: GoCode's dsa_mind_map.md as a tree that opens one branch
-// at a time, from families down to the problems each technique solves.
+// The Mind Map tab: two maps, each a tree that opens one branch at a time.
+// The problem map is GoCode's dsa_mind_map.md, from families down to the
+// problems each technique solves. The knowledge map is the Learning tab's
+// headings, from books down to sections, and its last level links there.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Solution } from "./Solution";
@@ -7,6 +9,7 @@ import { inkClass, inkStyle } from "./ink";
 import type { Loaded } from "./lib/data";
 import {
   PROBLEM_DEPTH,
+  WHOLE,
   clickPath,
   findPlaces,
   nodesAt,
@@ -30,20 +33,108 @@ interface Pick {
   onPick: (at: Path, from: HTMLElement) => void;
 }
 
+/** The switch between the two maps, in the header of both. */
+export function MapSwitch({ topics }: { topics: boolean }) {
+  return (
+    <nav className="seg" aria-label="Map">
+      <a href="#map" aria-current={topics ? undefined : "true"}>
+        Problems
+      </a>
+      <a href="#map/topics" aria-current={topics ? "true" : undefined}>
+        Knowledge
+      </a>
+    </nav>
+  );
+}
+
+/** The problem map. */
 export function MindMap({ data, active }: { data: Loaded; active: boolean }) {
   const { map: root, state, problems } = data;
-  const [wanted, setWanted] = useState<Path>([0]);
-  const chain = nodesAt(root, wanted);
-  const open = wanted.slice(0, chain.length); // shorter if the map changed under it
+  const { box, detail, isTree, chain, open, go } = useMap(root, [0], active);
   const all = useMemo(() => places(root), [root]);
-  const box = useRef<HTMLDivElement>(null);
-  const detail = useRef<HTMLElement>(null);
-  const isTree = useIsTree(box, active);
 
   const today = pacificNow(new Date()).date;
   const served = useMemo(() => servedIds(state), [state]);
   const inDeck = useMemo(() => new Set(problems.map((p) => p.id)), [problems]);
   const memoryOf = (id: string) => memory(state, served, id, today);
+
+  const pick: Pick = {
+    open,
+    inkOf: (id) => memoryOf(id).ink,
+    onPick: (at, from) => go(clickPath(root, open, at), from),
+  };
+  const problem = chain[PROBLEM_DEPTH - 1]?.problem;
+  const details = problem && (
+    <Detail
+      key={open.join(".")} // a new problem starts with its code closed
+      ref={detail}
+      chain={chain}
+      also={problem.id ? all.filter((p) => p.node.problem?.id === problem.id && !samePath(p.path, open)) : []}
+      memory={!problem.id ? undefined : inDeck.has(problem.id) ? memoryOf(problem.id) : "not in the daily practice set"}
+      onGo={go}
+    />
+  );
+
+  return (
+    <>
+      <header>
+        <p className="crumb">{root.count} problems by technique</p>
+        <h1>Mind Map</h1>
+        <MapSwitch topics={false} />
+        <Find all={all} hint="Find a problem or technique" kinds={KINDS} onGo={go} />
+        <p className="small soft">A shaded number is a problem you have logged: the stronger the shade, the better you should remember it.</p>
+      </header>
+      <div className="mm" ref={box}>
+        {isTree ? (
+          <>
+            <Tree root={root} pick={pick} />
+            {details}
+          </>
+        ) : (
+          <Outline node={root} at={[]} pick={pick} details={details} />
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The knowledge map. */
+export function TopicMap({ root, active }: { root: MapNode; active: boolean }) {
+  const { box, isTree, open, go } = useMap(root, [0, 0, 0], active);
+  const all = useMemo(() => places(root).filter((p) => p.node.name !== WHOLE), [root]);
+  const pick: Pick = {
+    open,
+    inkOf: () => undefined,
+    onPick: (at, from) => go(clickPath(root, open, at), from),
+  };
+  const choose = (to: Path) => {
+    const { href } = nodesAt(root, to).at(-1)!;
+    if (href) location.hash = href;
+    else go(to);
+  };
+  return (
+    <>
+      <header>
+        <p className="crumb">{root.count} topics by book and chapter</p>
+        <h1>Mind Map</h1>
+        <MapSwitch topics />
+        <Find all={all} hint="Find a topic" kinds={TOPIC_KINDS} onGo={choose} />
+      </header>
+      <div className="mm" ref={box}>
+        {isTree ? <Tree root={root} pick={pick} /> : <Outline node={root} at={[]} pick={pick} details={null} />}
+      </div>
+    </>
+  );
+}
+
+/** Which branch of a map is open, and the moves between branches. */
+function useMap(root: MapNode, first: Path, active: boolean) {
+  const [wanted, setWanted] = useState<Path>(first);
+  const chain = nodesAt(root, wanted);
+  const open = wanted.slice(0, chain.length); // shorter if the map changed under it
+  const box = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const isTree = useIsTree(box, active);
 
   // After a move, keep what was clicked where it was on screen: opening one
   // branch closes another, which may have been above it. Then bring the
@@ -70,43 +161,7 @@ export function MindMap({ data, active }: { data: Loaded; active: boolean }) {
     });
   });
 
-  const pick: Pick = {
-    open,
-    inkOf: (id) => memoryOf(id).ink,
-    onPick: (at, from) => go(clickPath(root, open, at), from),
-  };
-  const problem = chain[PROBLEM_DEPTH - 1]?.problem;
-  const details = problem && (
-    <Detail
-      key={open.join(".")} // a new problem starts with its code closed
-      ref={detail}
-      chain={chain}
-      also={problem.id ? all.filter((p) => p.node.problem?.id === problem.id && !samePath(p.path, open)) : []}
-      memory={!problem.id ? undefined : inDeck.has(problem.id) ? memoryOf(problem.id) : "not in the daily practice set"}
-      onGo={go}
-    />
-  );
-
-  return (
-    <>
-      <header>
-        <p className="crumb">{root.count} problems by technique</p>
-        <h1>Mind Map</h1>
-        <Find all={all} onGo={go} />
-        <p className="small soft">A shaded number is a problem you have logged: the stronger the shade, the better you should remember it.</p>
-      </header>
-      <div className="mm" ref={box}>
-        {isTree ? (
-          <>
-            <Tree root={root} pick={pick} />
-            {details}
-          </>
-        ) : (
-          <Outline node={root} at={[]} pick={pick} details={details} />
-        )}
-      </div>
-    </>
-  );
+  return { box, detail, isTree, chain, open, go };
 }
 
 /** Whether the map has room for the tree. A view that isn't showing has a width of its own, which doesn't count. */
@@ -129,6 +184,14 @@ function NodeButton({ node, at, pick }: { node: MapNode; at: Path; pick: Pick })
     "data-path": at.join("."),
     onClick: (e: { currentTarget: HTMLElement }) => pick.onPick(at, e.currentTarget),
   };
+  if (node.href) {
+    return (
+      <a className={node.name === WHOLE ? "node leaf whole" : "node leaf"} href={node.href}>
+        <span>{node.name}</span>
+        <span className="c">→</span>
+      </a>
+    );
+  }
   if (!problem) {
     return (
       <button className="node" aria-expanded={on} {...props}>
@@ -174,7 +237,8 @@ function Tree({ root, pick }: { root: MapNode; pick: Pick }) {
       <svg aria-hidden="true" />
       <div className="col">
         <div className="root">
-          DSA<small>{root.count}</small>
+          {root.name}
+          <small>{root.count}</small>
         </div>
       </div>
       {columns.map((parent, depth) => {
@@ -293,11 +357,19 @@ function Detail({ ref, chain, also, memory: m, onGo }: DetailProps) {
   );
 }
 
-const KIND = ["", "Family", "Tag", "Technique"];
+const KINDS = ["", "Family", "Tag", "Technique"];
+const TOPIC_KINDS = ["", "Book", "Part", "Chapter", "Section"];
 const MOST = 7;
 
-/** Jumps to a problem by number or name, or to a tag or technique by name. */
-function Find({ all, onGo }: { all: Place[]; onGo: (to: Path) => void }) {
+interface FindProps {
+  all: Place[];
+  hint: string;
+  kinds: string[]; // what each level of the map is called
+  onGo: (to: Path) => void;
+}
+
+/** Jumps to a problem by number or name, or to any other node by name. */
+function Find({ all, hint, kinds, onGo }: FindProps) {
   const [text, setText] = useState("");
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -333,8 +405,8 @@ function Find({ all, onGo }: { all: Place[]; onGo: (to: Path) => void }) {
         type="search"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Find a problem or technique"
-        aria-label="Find a problem or technique"
+        placeholder={hint}
+        aria-label={hint}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -360,7 +432,7 @@ function Find({ all, onGo }: { all: Place[]; onGo: (to: Path) => void }) {
                 <span className="soft">
                   {problem
                     ? p.above.slice(1).map((n) => n.name).join(" › ")
-                    : [KIND[p.path.length], ...p.above.slice(-1).map((n) => n.name)].join(" in ")}
+                    : [kinds[p.path.length], ...p.above.slice(-1).map((n) => n.name)].join(" in ")}
                 </span>
               </button>
             );

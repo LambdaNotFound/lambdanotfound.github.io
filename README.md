@@ -10,11 +10,17 @@ There is no backend. The plan is picked once a day, usually between midnight and
 
 ### The Design tab
 
-The rail on the left switches between Coding (the plan above), Design and Mind Map. Design shows the system designs from [system-design](https://github.com/LambdaNotFound/system-design): each `design_docs/<slug>/rfc.md` there, laid out in eight steps in the order of a system design interview (functional requirements, non-functional requirements, core entities, API, data flow, architecture diagram, high-level design, low-level design and deep dives), with each requirement ID a chip that shows its text, Mermaid diagrams drawn in the browser, and each deep dive's chosen option above the ones it rejected. The content is copied in when the page is built: the deploy workflow checks out system-design into `practice/designs-src/` and Vite bundles the RFCs. The deploy runs daily as well as on every push here, so a design pushed to system-design shows up by the next morning, or at once from "Run workflow".
+The rail on the left switches between Coding (the plan above), Design, Mind Map and Learning. Design shows the system designs from [system-design](https://github.com/LambdaNotFound/system-design): each `design_docs/<slug>/rfc.md` there, laid out in eight steps in the order of a system design interview (functional requirements, non-functional requirements, core entities, API, data flow, architecture diagram, high-level design, low-level design and deep dives), with each requirement ID a chip that shows its text, Mermaid diagrams drawn in the browser, and each deep dive's chosen option above the ones it rejected. The content is copied in when the page is built: the deploy workflow checks out system-design into `practice/designs-src/` and Vite bundles the RFCs. The deploy runs daily as well as on every push here, so a design pushed to system-design shows up by the next morning, or at once from "Run workflow".
 
 ### The Mind Map tab
 
 Every solved problem by technique, from GoCode's [dsa_mind_map.md](https://github.com/LambdaNotFound/GoCode/blob/main/dsa_mind_map.md): click a family, a tag, a technique, then a problem. The problem's details link the solution that uses that technique and the tag's template, and list any other technique it is solved with. A problem you have logged has its number shaded the way the ink board shades it. The search box finds problems by number or name, and tags and techniques by name. The page reads the map on each visit, like the plan, so an edit pushed to GoCode shows within about five minutes. On a narrow screen the tree becomes an outline that opens in place.
+
+The switch at the top changes to the knowledge map: the Learning tab's books, parts, chapters and sections. Its last level opens that section in the Learning tab.
+
+### The Learning tab
+
+The study notes from GoCode's [notes/interview_prep/](https://github.com/LambdaNotFound/GoCode/tree/main/notes/interview_prep), as books with a contents page and chapters, and the weekly plan, which links each week to its chapters. The top of the contents shows the week you are in. The page reads the notes the first time the tab opens, so an edit pushed to GoCode shows within about five minutes, with no deploy.
 
 ```bash
 cd practice

@@ -12,10 +12,10 @@ import {
   type Dispatch,
   type ReactNode,
 } from "react";
-import { MindMap } from "./MindMap";
+import { MapSwitch, MindMap, TopicMap } from "./MindMap";
 import { Solution } from "./Solution";
 import { inkClass, inkStyle } from "./ink";
-import { loadData, type Loaded } from "./lib/data";
+import { loadData, loadLearning, type Loaded } from "./lib/data";
 import {
   DIFFICULTY_NAME,
   GRADES,
@@ -59,30 +59,56 @@ const STALE_MS = 2 * 60_000;
 
 // The Design tab's code and the designs it shows load the first time it opens.
 const DesignTab = lazy(() => import("./Design"));
+const LearningTab = lazy(() => import("./Learning"));
 
 // --- tabs ---
 
-/** #coding (or no hash), #design for the list of designs, #design/<slug> for one, #map. */
-type Route = { tab: "coding" } | { tab: "design"; slug: string } | { tab: "map" };
+/**
+ * #coding (or no hash), #design for the list of designs, #design/<slug> for
+ * one, #map and #map/topics for the two maps, #learning for the contents,
+ * #learning/plan/<section> and #learning/<book>/<chapter>/<section>.
+ */
+type Route =
+  | { tab: "coding" }
+  | { tab: "design"; slug: string }
+  | { tab: "map"; topics: boolean }
+  | { tab: "learning"; page: string; at: string };
 
 function readRoute(): Route {
   const h = decodeURIComponent(location.hash.replace(/^#/, ""));
   if (h === "design") return { tab: "design", slug: "" };
   if (h.startsWith("design/")) return { tab: "design", slug: h.slice("design/".length) };
-  return { tab: h === "map" ? "map" : "coding" };
+  if (h === "map" || h === "map/topics") return { tab: "map", topics: h === "map/topics" };
+  const [tab, book = "", chapter = "", at = ""] = h.split("/");
+  if (tab !== "learning") return { tab: "coding" };
+  if (book === "plan") return { tab: "learning", page: "plan", at: chapter };
+  // "#learning/kubernetes" is the contents, at that book.
+  return chapter ? { tab: "learning", page: `${book}/${chapter}`, at } : { tab: "learning", page: "", at: book };
 }
 
-const routeKey = (r: Route) => (r.tab === "design" ? `design/${r.slug}` : r.tab);
+const COVER: Route & { tab: "learning" } = { tab: "learning", page: "", at: "" };
+
+const routeHash = (r: Route) => {
+  const parts = r.tab === "design" ? [r.slug] : r.tab === "map" ? [r.topics ? "topics" : ""] : r.tab === "learning" ? [r.page, r.at] : [];
+  return "#" + [r.tab, ...parts].filter(Boolean).map(encodeURI).join("/");
+};
+
+/** One per page, for its scroll position. */
+const routeKey = (r: Route) => routeHash(r.tab === "learning" ? { ...r, at: "" } : r);
 
 /**
  * The tab rail and the views. A view stays mounted once opened, so switching
- * keeps grades, open code panels, the map's open branch and each view's
+ * keeps grades, open code panels, the maps' open branches and each view's
  * scroll position; the incoming view fades in and the rail's highlight
  * slides to its tab.
  */
 export default function App() {
-  const [route, setRoute] = useState(readRoute);
-  const practice = usePractice();
+  // `visit` counts the links followed into the Learning tab, which open a page
+  // at its top or at a section. Its tab link doesn't count: that goes back to
+  // where you were.
+  const [{ route, visit }, setNav] = useState(() => ({ route: readRoute(), visit: 1 }));
+  const byTab = useRef(false);
+  const practice = useLive(loadData, true);
   // The Design tab opens on the design you last had open there, or on the list.
   const [lastSlug, setLastSlug] = useState(route.tab === "design" ? route.slug : "");
   const [designSeen, setDesignSeen] = useState(route.tab === "design");
@@ -90,17 +116,27 @@ export default function App() {
   const designSlug = route.tab === "design" ? route.slug : lastSlug;
   const designOpened = designSeen || route.tab === "design";
   const mapOpened = mapSeen || route.tab === "map";
+  // The Mind Map tab opens on the map you last had open there, and the
+  // Learning tab on the page. Pressed again, Learning goes to its contents.
+  const [lastTopics, setLastTopics] = useState(route.tab === "map" && route.topics);
+  const [lastPage, setLastPage] = useState(route.tab === "learning" ? route : undefined);
+  const topics = route.tab === "map" ? route.topics : lastTopics;
+  const reading = route.tab === "learning" ? route : lastPage;
+  const notes = useLive(loadLearning, !!reading || (mapOpened && topics));
   const scrolls = useRef<Record<string, number>>({});
   const shown = useRef(routeKey(route));
-  const views = useRef<Record<Route["tab"], HTMLDivElement | null>>({ coding: null, design: null, map: null });
-  const tabs = useRef<Record<Route["tab"], HTMLAnchorElement | null>>({ coding: null, design: null, map: null });
+  const views = useRef<Record<Route["tab"], HTMLDivElement | null>>({ coding: null, design: null, map: null, learning: null });
+  const tabs = useRef<Record<Route["tab"], HTMLAnchorElement | null>>({ coding: null, design: null, map: null, learning: null });
   const highlight = useRef<HTMLSpanElement>(null);
+  const seenVisit = useRef(visit);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const onHash = () => {
       scrolls.current[shown.current] = window.scrollY;
-      setRoute(readRoute());
+      const back = byTab.current;
+      byTab.current = false;
+      setNav(({ visit }) => ({ route: readRoute(), visit: back ? visit : visit + 1 }));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -117,23 +153,30 @@ export default function App() {
 
   useLayoutEffect(() => {
     placeHighlight();
+    // A link into the Learning tab says where to be: the tab scrolls there.
+    const followed = visit !== seenVisit.current && route.tab === "learning" && (route.page || route.at);
+    seenVisit.current = visit;
     const key = routeKey(route);
     if (key === shown.current) return;
-    const tabChanged = shown.current.split("/")[0] !== route.tab;
+    const tabChanged = shown.current.split("/")[0] !== `#${route.tab}`;
     shown.current = key;
     if (route.tab === "design") {
       setLastSlug(route.slug);
       setDesignSeen(true);
     }
-    if (route.tab === "map") setMapSeen(true);
+    if (route.tab === "map") {
+      setMapSeen(true);
+      setLastTopics(route.topics);
+    }
+    if (route.tab === "learning") setLastPage(route);
     if (tabChanged) {
       const view = views.current[route.tab];
       view?.classList.remove("enter");
       void view?.offsetWidth; // restart the fade
       view?.classList.add("enter");
     }
-    window.scrollTo({ top: scrolls.current[key] ?? 0, behavior: "instant" });
-  }, [route, placeHighlight]);
+    if (!followed) window.scrollTo({ top: scrolls.current[key] ?? 0, behavior: "instant" });
+  }, [route, visit, placeHighlight]);
 
   useEffect(() => {
     // The highlight slides only after it has been placed once.
@@ -164,6 +207,9 @@ export default function App() {
     <a
       href={href}
       aria-current={route.tab === tab ? "page" : undefined}
+      onClick={() => {
+        byTab.current = route.tab !== tab;
+      }}
       ref={(el) => {
         tabs.current[tab] = el;
       }}
@@ -203,7 +249,7 @@ export default function App() {
           )}
           {link(
             "map",
-            "#map",
+            topics ? "#map/topics" : "#map",
             "Mind Map",
             <>
               <circle cx="5" cy="12" r="3" />
@@ -211,6 +257,12 @@ export default function App() {
               <circle cx="19" cy="19" r="2.5" />
               <path d="M8 12h3c4 0 1.5-7 5.5-7M11 12c4 0 1.5 7 5.5 7" />
             </>,
+          )}
+          {link(
+            "learning",
+            routeHash(route.tab === "learning" ? COVER : (lastPage ?? COVER)),
+            "Learning",
+            <path d="M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14" />,
           )}
         </div>
       </nav>
@@ -233,15 +285,49 @@ export default function App() {
         {mapOpened &&
           view(
             "map",
-            practice.data?.map.kids.length ? (
-              <MindMap data={practice.data} active={route.tab === "map"} />
+            <>
+              <Shown when={!topics}>
+                {practice.data?.map.kids.length ? (
+                  <MindMap data={practice.data} active={route.tab === "map" && !topics} />
+                ) : (
+                  <Waiting
+                    crumb="Problems by technique"
+                    title="Mind Map"
+                    {...practice}
+                    error={practice.error || (practice.data ? "GoCode's mind map did not arrive, or its format changed" : "")}
+                  >
+                    <MapSwitch topics={false} />
+                  </Waiting>
+                )}
+              </Shown>
+              {(topics || notes.data) && (
+                <Shown when={topics}>
+                  {notes.data ? (
+                    <TopicMap root={notes.data.topics} active={route.tab === "map" && topics} />
+                  ) : (
+                    <Waiting crumb="Topics by book and chapter" title="Mind Map" {...notes}>
+                      <MapSwitch topics />
+                    </Waiting>
+                  )}
+                </Shown>
+              )}
+            </>,
+          )}
+        {reading &&
+          view(
+            "learning",
+            notes.data ? (
+              <Suspense fallback={<Waiting crumb="Books and a weekly plan" title="Learning" {...notes} />}>
+                <LearningTab
+                  learning={notes.data.learning}
+                  page={reading.page}
+                  at={reading.at}
+                  visit={visit}
+                  active={route.tab === "learning"}
+                />
+              </Suspense>
             ) : (
-              <Waiting
-                crumb="Problems by technique"
-                title="Mind Map"
-                {...practice}
-                error={practice.error || (practice.data ? "GoCode's mind map did not arrive, or its format changed" : "")}
-              />
+              <Waiting crumb="Books and a weekly plan" title="Learning" {...notes} />
             ),
           )}
       </main>
@@ -249,17 +335,23 @@ export default function App() {
   );
 }
 
-// --- GoCode's data, for the Coding and Mind Map tabs ---
+/** One of the two maps. The other keeps its open branch while it is hidden. */
+function Shown({ when, children }: { when: boolean; children: ReactNode }) {
+  return <div className={when ? "map" : "map off"}>{children}</div>;
+}
 
-interface Practice {
-  data: Loaded | null;
+// --- GoCode's data ---
+
+interface Live<T> {
+  data: T | null;
   error: string;
   loading: boolean;
   load: () => Promise<void>;
 }
 
-function usePractice(): Practice {
-  const [data, setData] = useState<Loaded | null>(null);
+/** Loads once it is wanted, and again when you come back to the page after a while. */
+function useLive<T>(fetchAll: () => Promise<T>, wanted: boolean): Live<T> {
+  const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [loadedAt, setLoadedAt] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -267,7 +359,7 @@ function usePractice(): Practice {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setData(await loadData());
+      setData(await fetchAll());
       setLoadedAt(Date.now());
       setError("");
     } catch (e) {
@@ -275,21 +367,27 @@ function usePractice(): Practice {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchAll]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (wanted) void load();
+  }, [load, wanted]);
 
   useEffect(() => {
     const onShow = () => {
-      if (document.visibilityState === "visible" && Date.now() - loadedAt > STALE_MS) void load();
+      if (wanted && document.visibilityState === "visible" && Date.now() - loadedAt > STALE_MS) void load();
     };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
-  }, [load, loadedAt]);
+  }, [load, loadedAt, wanted]);
 
   return { data, error, loading, load };
+}
+
+interface WaitingProps extends Omit<Live<unknown>, "data"> {
+  crumb: string;
+  title: string;
+  children?: ReactNode; // under the title
 }
 
 /**
@@ -297,12 +395,13 @@ function usePractice(): Practice {
  * so a loaded page needs no button for it: only a load that failed offers to
  * try again.
  */
-function Waiting({ crumb, title, error, loading, load }: { crumb: string; title: string } & Omit<Practice, "data">) {
+function Waiting({ crumb, title, error, loading, load, children }: WaitingProps) {
   return (
     <>
       <header>
         <p className="crumb">{crumb}</p>
         <h1>{title}</h1>
+        {children}
       </header>
       {error ? (
         <p className="small soft footer">

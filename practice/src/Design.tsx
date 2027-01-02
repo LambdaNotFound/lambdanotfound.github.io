@@ -2,29 +2,17 @@
 // laid out in the order of a system design interview. Loaded the first time
 // the tab opens, with the designs copied in at build time (src/lib/designs.ts).
 
-import {
-  Fragment,
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { BlockView, Blocks, ChipContext, Text, type Chips } from "./Blocks";
+import { Steps } from "./Steps";
 import { DESIGNS_COMMIT, designs } from "./lib/designs";
-import { renderMermaid } from "./lib/mermaid";
 import {
   firstSentence,
-  inline,
   type Block,
   type Decision,
   type Design,
   type Entity,
-  type Inline,
-  type Requirement,
   type Section,
 } from "./lib/rfc";
 
@@ -121,185 +109,6 @@ function BuiltFrom() {
   ) : null;
 }
 
-// --- requirement chips ---
-
-interface Chips {
-  reqs: Map<string, Requirement>;
-  open: (id: string, el: HTMLElement) => void;
-  openId: string;
-}
-
-const ChipContext = createContext<Chips>({ reqs: new Map(), open: () => {}, openId: "" });
-
-/** Inline Markdown, with FR, NFR and EC ids as chips that show the requirement. */
-function Text({ text }: { text: string }) {
-  const { reqs } = useContext(ChipContext);
-  const tokens = useMemo(() => inline(text, (id) => reqs.has(id)), [text, reqs]);
-  return <Tokens tokens={tokens} />;
-}
-
-function Tokens({ tokens }: { tokens: Inline[] }) {
-  return (
-    <>
-      {tokens.map((t, i) => {
-        switch (t.t) {
-          case "text":
-            return <Fragment key={i}>{t.v}</Fragment>;
-          case "b":
-            return (
-              <b key={i}>
-                <Tokens tokens={t.v} />
-              </b>
-            );
-          case "i":
-            return (
-              <i key={i}>
-                <Tokens tokens={t.v} />
-              </i>
-            );
-          case "code":
-            return <code key={i}>{t.v}</code>;
-          case "link":
-            return (
-              <a key={i} href={t.href} target="_blank" rel="noopener noreferrer">
-                {t.v}
-              </a>
-            );
-          case "req":
-            return <Chip key={i} id={t.v} />;
-        }
-      })}
-    </>
-  );
-}
-
-function Chip({ id }: { id: string }) {
-  const { open, openId } = useContext(ChipContext);
-  return (
-    <button
-      type="button"
-      className="chip"
-      aria-expanded={openId === id}
-      onClick={(e: MouseEvent<HTMLButtonElement>) => open(id, e.currentTarget)}
-    >
-      {id}
-    </button>
-  );
-}
-
-// --- blocks ---
-
-function Blocks({ blocks }: { blocks: Block[] }) {
-  return (
-    <>
-      {blocks.map((b, i) => (
-        <BlockView key={i} b={b} />
-      ))}
-    </>
-  );
-}
-
-function BlockView({ b }: { b: Block }) {
-  switch (b.kind) {
-    case "p":
-      return (
-        <p className="measure">
-          <Text text={b.text} />
-        </p>
-      );
-    case "list": {
-      const items = b.items.map((t, i) => (
-        <li key={i}>
-          <Text text={t} />
-        </li>
-      ));
-      return b.ordered ? <ol className="plain">{items}</ol> : <ul className="plain">{items}</ul>;
-    }
-    case "table":
-      return (
-        <div className="tablewrap">
-          <table>
-            {b.head.length > 0 && (
-              <thead>
-                <tr>
-                  {b.head.map((h, i) => (
-                    <th key={i}>
-                      <Text text={h} />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-            )}
-            <tbody>
-              {b.rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((c, j) => (
-                    <td key={j}>
-                      <Text text={c} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-    case "code":
-      return <pre className="codeblock">{b.text}</pre>;
-    case "mermaid":
-      return <Diagram text={b.text} />;
-    case "pc":
-      return (
-        <div className="pc">
-          <div className="pro">
-            <b>Pros</b>
-            <span>
-              <Text text={b.pro} />
-            </span>
-          </div>
-          <div className="con">
-            <b>Cons</b>
-            <span>
-              <Text text={b.con} />
-            </span>
-          </div>
-        </div>
-      );
-  }
-}
-
-function Diagram({ text }: { text: string }) {
-  const [svg, setSvg] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    renderMermaid(text).then(
-      (s) => live && setSvg(s),
-      (e: unknown) => live && setError(e instanceof Error ? e.message : String(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [text]);
-  if (error) {
-    return (
-      <figure className="diagram">
-        <p className="small err">Could not draw this diagram ({error}). Its source:</p>
-        <pre className="codeblock">{text}</pre>
-      </figure>
-    );
-  }
-  return (
-    <figure className="diagram">
-      {svg ? (
-        <div className="plate" dangerouslySetInnerHTML={{ __html: svg }} />
-      ) : (
-        <div className="plate loading small">Drawing the diagram…</div>
-      )}
-    </figure>
-  );
-}
-
 function More({ label, meta, blocks, children }: { label: string; meta?: string; blocks?: Block[]; children?: ReactNode }) {
   if (!children && !blocks?.length) return null;
   return (
@@ -348,9 +157,6 @@ function DesignPage({ d, active }: { d: Design; active: boolean }) {
   const reqs = useMemo(() => new Map([...d.functional, ...d.nonFunctional, ...d.edgeCases].map((r) => [r.id, r])), [d]);
   const [pop, setPop] = useState<{ id: string; left: number; top: number } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useState<StepId>("functional");
-  const sections = useRef<Partial<Record<StepId, HTMLElement | null>>>({});
-  const stepList = useRef<HTMLOListElement>(null);
 
   const chips = useMemo<Chips>(
     () => ({
@@ -389,28 +195,6 @@ function DesignPage({ d, active }: { d: Design; active: boolean }) {
     if (!active) setPop(null);
   }, [active]);
 
-  // The step list follows the scroll.
-  useEffect(() => {
-    if (!active || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setCurrent(e.target.id.replace(/^step-/, "") as StepId);
-      },
-      { rootMargin: "-25% 0px -65% 0px" },
-    );
-    for (const el of Object.values(sections.current)) if (el) io.observe(el);
-    return () => io.disconnect();
-  }, [active]);
-
-  // On a narrow screen the step list is a strip: keep the current step in view.
-  useEffect(() => {
-    const strip = stepList.current;
-    const cur = strip?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (strip && cur && strip.scrollWidth > strip.clientWidth) {
-      strip.scrollTo({ left: (cur.parentElement?.offsetLeft ?? 0) - 16, behavior: "smooth" });
-    }
-  }, [current]);
-
   const step = (id: StepId, body: ReactNode) => {
     const i = STEPS.findIndex((s) => s.id === id);
     const s = STEPS[i];
@@ -419,9 +203,6 @@ function DesignPage({ d, active }: { d: Design; active: boolean }) {
         className="step"
         id={`step-${id}`}
         aria-labelledby={`step-${id}-h`}
-        ref={(el) => {
-          sections.current[id] = el;
-        }}
       >
         <header>
           <span className="kicker">
@@ -459,24 +240,11 @@ function DesignPage({ d, active }: { d: Design; active: boolean }) {
         </header>
 
         <div className="dbody">
-          <ol className="steps" aria-label="Steps" ref={stepList}>
-            {STEPS.map((s, i) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  aria-current={current === s.id ? "step" : undefined}
-                  onClick={() => {
-                    setCurrent(s.id);
-                    sections.current[s.id]?.scrollIntoView({ block: "start" });
-                  }}
-                >
-                  <span className="n">{i + 1}</span>
-                  {s.title}
-                  <span className="t">{s.time}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
+          <Steps
+            label="Steps"
+            items={STEPS.map((s) => ({ id: `step-${s.id}`, title: s.title, time: s.time }))}
+            active={active}
+          />
 
           <div className="content">
             {step("functional", <FunctionalStep d={d} />)}

@@ -56,7 +56,7 @@ const ENTRIES = readGoCode("dsa_mind_map.md")
 
 // --- what the checks share ---
 
-const TABS = ["#coding", "#design", "#map"];
+const TABS = ["#coding", "#design", "#learning", "#map"];
 
 const mapReady = (page) =>
   page.until(() => !!document.querySelector(".mm .node") && document.fonts.status === "loaded");
@@ -225,8 +225,8 @@ async function search(ok) {
   const page = await chrome.newPage(1280, 800);
   await page.open(`${url}#map`);
   await mapReady(page);
-  const early = asked.filter((path) => /highlight|Design|\.(go|py|rs)$/.test(path));
-  ok("loads no code, highlighter or design before a click", early.length === 0, String(early));
+  const early = asked.filter((path) => /highlight|Design|[Ll]earning|^notes\/|\.(go|py|rs)$/.test(path));
+  ok("loads no code, highlighter, design or notes before a click", early.length === 0, String(early));
 
   const hits = () => page.run(() => document.querySelector(".hits")?.innerText ?? "");
   const link = () => page.run(() => document.querySelector(".found a.btn").href);
@@ -282,11 +282,11 @@ async function search(ok) {
   const before = await place();
   const titles = [];
   for (const hash of TABS) titles.push(await switchTo(page, hash));
-  ok("the tabs open their views", titles.map((t) => t.title).join() === "Daily Practice,Designs,Mind Map", JSON.stringify(titles));
+  ok("the tabs open their views", titles.map((t) => t.title).join() === "Daily Practice,Designs,Learning,Mind Map", JSON.stringify(titles));
   ok("every title is at the same place", new Set(titles.map((t) => `${t.left} ${t.top}`)).size === 1, JSON.stringify(titles));
   ok("the map is as it was left", (await place()) === before);
   ok("the highlight is on its tab", await marksTab(page));
-  ok("hides the site's name on all three tabs", await hidesSiteName(page));
+  ok("hides the site's name on every tab", await hidesSiteName(page));
 
   await page.resize(700, 800);
   await page.until(() => !!document.querySelector(".outline"));
@@ -335,6 +335,155 @@ async function phones(ok) {
       ok(`${width}: no errors`, page.errors.length === 0, page.errors[0]);
     }),
   );
+}
+
+// --- the Learning tab and the knowledge map ---
+
+const learnReady = (page) =>
+  page.until(() => !!document.querySelector(".learn h1") && document.fonts.status === "loaded");
+
+/**
+ * Runs in the page. Follows every link of the Learning tab and the knowledge
+ * map, and lists the ones that lead nowhere, miss their section, or open a
+ * page that scrolls sideways or shows the site's name.
+ */
+async function followEveryLink() {
+  const wrong = [];
+  const seen = new Set();
+  const settle = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  const shown = () => document.querySelector(".view:not(.off)");
+  const links = () => [...shown().querySelectorAll('a[href^="#learning"]')].map((a) => a.getAttribute("href"));
+
+  // The map shows one branch at a time, so open each to collect its links.
+  location.hash = "#map/topics";
+  for (let i = 0; i < 100 && !document.querySelector(".map:not(.off) .mm .node"); i++) await new Promise((done) => setTimeout(done, 50));
+  const fromMap = new Set();
+  const visit = async (parent) => {
+    links().forEach((href) => fromMap.add(href));
+    for (let i = 0; ; i++) {
+      const id = [...parent, i].join(".");
+      const find = () => document.querySelector(`.map:not(.off) [data-path="${id}"]`);
+      if (!find()) return;
+      if (find().getAttribute("aria-expanded") !== "true") find().click();
+      await settle();
+      if (document.documentElement.scrollWidth > innerWidth) wrong.push(`map ${id} makes the page scroll sideways`);
+      // A chapter without sections is a link, so the nodes after it have no path in a row.
+      await visit([...parent, i]);
+    }
+  };
+  await visit([]);
+
+  const todo = ["#learning", ...fromMap];
+  while (todo.length) {
+    const href = todo.pop();
+    if (seen.has(href)) continue;
+    seen.add(href);
+    location.hash = href;
+    await settle();
+    await settle();
+    const title = shown().querySelector("h1")?.textContent;
+    if (!title || title === "Not found") wrong.push(`${href} leads nowhere`);
+    if (document.documentElement.scrollWidth > innerWidth) wrong.push(`${href} makes the page scroll sideways`);
+    if (/leetcode/i.test(shown().innerText)) wrong.push(`${href} shows the site's name`);
+    const [, book, page, section] = href.split("/");
+    const at = book === "plan" ? page : page ? section : book;
+    if (at) {
+      const heading = document.getElementById(`s-${at}`)?.querySelector("h2");
+      const strip = document.querySelector(".learn .steps");
+      const covered = strip && getComputedStyle(strip).display === "flex" ? strip.getBoundingClientRect().bottom : 0;
+      const top = heading?.getBoundingClientRect().top;
+      const atPageEnd = scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
+      if (!heading) wrong.push(`${href} has no such section`);
+      else if (top < covered - 1 || (top > covered + 40 && !atPageEnd)) wrong.push(`${href} opens with its heading at ${Math.round(top)}`);
+    } else if (scrollY > 0 && page) wrong.push(`${href} doesn't open at its top`);
+    todo.push(...links());
+  }
+  return { wrong, pages: new Set([...seen].map((h) => h.split("/").slice(0, 3).join("/"))).size, topics: fromMap.size };
+}
+
+async function learning(ok) {
+  const { url, asked, missing } = await serve(NEW, { state: real });
+  const files = readGoCode("notes/interview_prep/kubernetes/README.md").match(/\(\d+_\w+\.md\)/g).length;
+  await Promise.all(
+    [
+      ["1280", 1280, 900],
+      ["900 dark", 900, 800, { dark: true }],
+      ["390 phone", 390, 844, { phone: true }],
+      ["320 phone", 320, 700, { phone: true }],
+    ].map(async ([name, width, height, options]) => {
+      const page = await chrome.newPage(width, height, options);
+      await page.open(`${url}#learning`);
+      await learnReady(page);
+      const shot = `learning-${name.replace(" ", "-")}`;
+      await page.shoot(shot);
+      const { wrong, pages, topics } = await page.run(followEveryLink);
+      ok(`${name}: every link leads to its place`, wrong.length === 0, `${wrong.length}: ${wrong.slice(0, 5).join(", ")}`);
+      ok(`${name}: reaches every chapter`, pages > files && topics > files, `${pages} pages, ${topics} topics`);
+      ok(`${name}: no errors`, page.errors.length === 0, page.errors[0]);
+      await page.run(() => (location.hash = "#learning/kubernetes/debugging"));
+      await page.until(() => /Debugging/.test(document.querySelector(".learn h1").textContent));
+      await page.shoot(`${shot}-chapter`);
+      await page.run(() => (location.hash = "#map/topics"));
+      await page.until(() => !!document.querySelector(".map:not(.off) .mm .node"));
+      await page.shoot(`${shot}-map`);
+    }),
+  );
+  ok("reads the notes from GoCode", asked.some((path) => path.endsWith("kubernetes/README.md")));
+
+  // Away and back: the chapter, its place and the open branches stay.
+  const page = await chrome.newPage(1280, 800);
+  await page.open(`${url}#learning/kubernetes/pod_resources/pid-1-and-signals`);
+  await learnReady(page);
+  const top = () => page.run(() => Math.round(document.getElementById("s-pid-1-and-signals").getBoundingClientRect().top));
+  ok("a link to a section opens there", Math.abs((await top()) - 16) < 2, await top());
+  const current = () => page.run(() => document.querySelector('.learn .steps [aria-current="step"]')?.textContent);
+  await page.run(() => document.querySelector(".learn").dispatchEvent(new WheelEvent("wheel", { bubbles: true })));
+  await page.run(() => scrollBy({ top: 300, behavior: "instant" }));
+  const before = await page.run(() => scrollY);
+  await switchTo(page, "#coding");
+  await switchTo(page, "#learning");
+  ok("the Learning tab comes back to the same place", (await page.run(() => scrollY)) === before, `${await page.run(() => scrollY)} instead of ${before}`);
+  ok("the list of sections follows", !!(await current()), await current());
+  await switchTo(page, "#learning");
+  await page.until(() => location.hash === "#learning");
+  ok("pressed again, it opens the contents", await page.run(() => document.querySelector(".learn h1").textContent === "Learning"));
+  ok("the highlight is on its tab", await marksTab(page));
+
+  await page.run(() => (location.hash = "#map/topics"));
+  const node = '.map:not(.off) .mm a.node:not(.whole)';
+  await page.until((n) => !!document.querySelector(n), node);
+  const open = () => page.run(() => document.querySelector(".map:not(.off) .mm").innerText);
+  const was = await open();
+  const target = await page.run((n) => document.querySelector(n).textContent.replace("→", ""), node);
+  await page.click(node);
+  await page.until((t) => [...document.querySelectorAll(".learn h2")].some((h) => h.textContent === t && h.getBoundingClientRect().top < 40), target);
+  ok("a node opens its section", true);
+  const back = await switchTo(page, "#map");
+  ok("the Mind Map tab opens on the knowledge map again", back.title === "Mind Map" && (await open()) === was);
+  await page.click(".map:not(.off) .find input");
+  await page.type("fragment");
+  await page.press("Enter");
+  await page.until(() => location.hash === "#learning/kubernetes/scheduling_gpu/fragmentation");
+  ok("search opens a topic", true);
+  await page.run(() => (location.hash = "#map"));
+  await page.until(() => /^DSA/.test(document.querySelector(".map:not(.off) .root")?.textContent ?? ""));
+  ok("the switch shows the problem map", await page.run(() => document.querySelector(".map:not(.off) .seg [aria-current]").textContent === "Problems"));
+  ok("no errors on the way", page.errors.length === 0, page.errors[0]);
+
+  missing.add("notes/interview_prep/ai_engineer_prep_plan.md");
+  const planless = await chrome.newPage(1280, 800);
+  await planless.open(`${url}#learning`);
+  await learnReady(planless);
+  ok("works without the plan", await planless.run(() => !document.querySelector(".now") && document.querySelectorAll(".book").length === 2));
+  missing.add("notes/interview_prep/kubernetes/README.md");
+  missing.add("notes/interview_prep/inference_infrastructure_guide.md");
+  const bare = await chrome.newPage(1280, 800);
+  await bare.open(`${url}#learning`);
+  await bare.until(() => /Could not load/.test(document.querySelector(".view:not(.off)")?.innerText ?? ""));
+  missing.clear();
+  await bare.run(() => document.querySelector(".view:not(.off) button").click());
+  await learnReady(bare); // throws if trying again doesn't bring the notes
+  ok("trying again brings the notes", true);
 }
 
 // --- a direct link, and files that don't arrive ---
@@ -460,6 +609,7 @@ await Promise.all([
   group("Map, every node", everyNode),
   group("Map, search and tabs", search),
   group("Phones", phones),
+  group("Learning", learning),
   (async () => {
     await group("Links and missing files", arrivals);
     await group("Coding tab", codingTab);

@@ -2,6 +2,7 @@
 // visit, so the page needs no rebuild when the bot records a plan. GitHub
 // caches raw files for about five minutes.
 
+import type { Learning } from "./learning";
 import { parseMindMap, type MapNode } from "./mindmap";
 import { REPO, parseRows, parseSolutions, type Problem, type State } from "./practice";
 
@@ -48,4 +49,21 @@ export async function loadData(): Promise<Loaded> {
   ]);
   const rows = parseRows(readme);
   return { problems, state, solutions: parseSolutions(rows), map: parseMindMap(mindMap, rows) };
+}
+
+/** The study notes, for the Learning tab and the knowledge map. */
+export async function loadLearning(): Promise<{ learning: Learning; topics: MapNode }> {
+  const { GUIDE, K8S, PLAN, chapterFiles, parseLearning, topicMap } = await import("./learning");
+  const files = new Map<string, string>();
+  // One missing file leaves its chapter, book or plan out, not the whole tab.
+  const read = async (path: string) => {
+    const text = await get(path).then((r) => r.text()).catch(() => "");
+    if (text) files.set(path, text);
+    return text;
+  };
+  const book = read(`${K8S}README.md`).then((readme) => Promise.all(chapterFiles(readme).map((f) => read(K8S + f))));
+  await Promise.all([book, read(GUIDE), read(PLAN)]);
+  const learning = parseLearning(files);
+  if (!learning.books.length) throw new Error("the study notes did not arrive, or their format changed");
+  return { learning, topics: topicMap(learning) };
 }

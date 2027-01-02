@@ -239,7 +239,7 @@ export function parseBlocks(lines: string[]): Block[] {
 
 // --- links ---
 
-function joinPath(base: string, rel: string): string {
+export function joinPath(base: string, rel: string): string {
   const parts = base.split("/").filter(Boolean);
   for (const seg of rel.split("/")) {
     if (seg === "..") parts.pop();
