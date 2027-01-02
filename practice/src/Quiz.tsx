@@ -31,7 +31,7 @@ export function Quiz({ questions }: { questions: Question[] }) {
   if (at < 0) {
     return (
       <div className="quiz">
-        <p>{n} questions on this chapter. Try them before you look back.</p>
+        <p>{n} questions on this page. Try them before you look back.</p>
         <div className="row">
           <button className="go" onClick={start}>
             Start
@@ -88,7 +88,7 @@ export function Quiz({ questions }: { questions: Question[] }) {
         <b>
           {score} of {n} right.
         </b>{" "}
-        {score === n ? "Well done." : !answers && "Read the chapter again and retry, or look at the answers."}
+        {score === n ? "Well done." : !answers && "Read the page again and retry, or look at the answers."}
       </p>
       {(answers || score === n) &&
         questions.map((q, k) => (
