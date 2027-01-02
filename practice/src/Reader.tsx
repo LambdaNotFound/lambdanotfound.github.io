@@ -87,11 +87,12 @@ interface Props {
   learning: Learning;
   book: Book;
   chapter: Chapter;
+  at: string; // the section the link named, if any
   visit: number;
   active: boolean;
 }
 
-export function Reader({ learning, book, chapter, visit, active }: Props) {
+export function Reader({ learning, book, chapter, at, visit, active }: Props) {
   const wide = useWide();
   const [hidden, setHidden] = useState(false); // the contents, on a wide screen
   const [drawer, setDrawer] = useState(false); // the contents, on a narrow one
@@ -138,6 +139,8 @@ export function Reader({ learning, book, chapter, visit, active }: Props) {
       learning={learning}
       book={book}
       chapter={chapter}
+      at={at}
+      visit={visit}
       active={active}
       query={query}
       setQuery={setQuery}
@@ -256,6 +259,8 @@ interface ContentsProps {
   learning: Learning;
   book: Book;
   chapter: Chapter;
+  at: string;
+  visit: number;
   active: boolean;
   query: string;
   setQuery: (q: string) => void;
@@ -263,9 +268,20 @@ interface ContentsProps {
   close: () => void;
 }
 
-function Contents({ learning, book, chapter, active, query, setQuery, search, close }: ContentsProps) {
+function Contents({ learning, book, chapter, at, visit, active, query, setQuery, search, close }: ContentsProps) {
   const list = useRef<HTMLDivElement>(null);
-  const [reading] = useReading(chapter.sections.map((s) => `s-${s.id}`).join(" "), active);
+  const [inView] = useReading(chapter.sections.map((s) => `s-${s.id}`).join(" "), active);
+  // A short section can be over before the line that decides what is being
+  // read, so a section opened by a link stays marked until the reader moves.
+  const [opened, setOpened] = useState(at);
+  useEffect(() => {
+    setOpened(at);
+    const moved = () => setOpened("");
+    const moves = ["wheel", "touchmove", "keydown", "pointerdown"];
+    for (const e of moves) window.addEventListener(e, moved, { passive: true });
+    return () => moves.forEach((e) => window.removeEventListener(e, moved));
+  }, [at, visit]);
+  const reading = opened ? `s-${opened}` : inView;
   const hits = useMemo(() => searchBooks(learning, query, book), [learning, query, book]);
 
   // Keep the open chapter in view, moving only the list.

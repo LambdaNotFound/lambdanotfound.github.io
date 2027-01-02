@@ -544,6 +544,12 @@ async function ebook(ok, url) {
     if (!written || asked !== written) wrong.push(`${file} has ${written} questions and asks ${asked}`);
   }
   ok("every chapter has a quiz, and asks all of it", wrong.length === 0, wrong.join(", "));
+  await page.run(() => (location.hash = "#learning/kubernetes/networking/quiz"));
+  await page.until(() => document.querySelector('.contents [aria-current="location"]')?.textContent === "5.7Quiz");
+  ok("the contents mark the section a link opened", true);
+  await page.run(() => (location.hash = "#learning/kubernetes/operations"));
+  await page.until(() => /^11/.test(document.querySelector(".learn h1").textContent));
+  await answerQuiz(page);
   const text = () => page.run(() => document.querySelector(".quiz").innerText);
   ok("the quiz ends with the score", /^\d of \d right\./.test(await text()) && !/Right answer/.test(await text()), await text());
   await page.run(() => [...document.querySelectorAll(".quiz button")].find((b) => b.textContent === "See the answers").click());

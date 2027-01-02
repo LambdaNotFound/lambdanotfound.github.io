@@ -29,7 +29,7 @@ export default function LearningTab({ learning, page, at, visit, active }: Props
     ) : page === "plan" && plan ? (
       <PlanPage plan={plan} active={active} />
     ) : book && chapter ? (
-      <Reader learning={learning} book={book} chapter={chapter} visit={visit} active={active} />
+      <Reader learning={learning} book={book} chapter={chapter} at={section ?? at} visit={visit} active={active} />
     ) : (
       <>
         <Top crumb={<a href="#learning">Learning</a>} title="Not found" />
