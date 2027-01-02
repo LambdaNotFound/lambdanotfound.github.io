@@ -53,7 +53,7 @@ export async function loadData(): Promise<Loaded> {
 
 /** The study notes, for the Learning tab and the knowledge map. */
 export async function loadLearning(): Promise<{ learning: Learning; topics: MapNode }> {
-  const { GUIDE, K8S, PLAN, chapterFiles, parseLearning, topicMap } = await import("./learning");
+  const { BOOKS, PLAN, bookList, chapterPaths, parseLearning, topicMap } = await import("./learning");
   const files = new Map<string, string>();
   // One missing file leaves its chapter, book or plan out, not the whole tab.
   const read = async (path: string) => {
@@ -61,8 +61,9 @@ export async function loadLearning(): Promise<{ learning: Learning; topics: MapN
     if (text) files.set(path, text);
     return text;
   };
-  const book = read(`${K8S}README.md`).then((readme) => Promise.all(chapterFiles(readme).map((f) => read(K8S + f))));
-  await Promise.all([book, read(GUIDE), read(PLAN)]);
+  const book = async ({ path }: { path: string }) => Promise.all(chapterPaths(path, await read(path)).map(read));
+  const books = read(BOOKS).then((list) => Promise.all(bookList(list).map(book)));
+  await Promise.all([books, read(PLAN)]);
   const learning = parseLearning(files);
   if (!learning.books.length) throw new Error("the study notes did not arrive, or their format changed");
   return { learning, topics: topicMap(learning) };

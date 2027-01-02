@@ -65,7 +65,7 @@ const LearningTab = lazy(() => import("./Learning"));
 
 /**
  * #coding (or no hash), #design for the list of designs, #design/<slug> for
- * one, #map and #map/topics for the two maps, #learning for the contents,
+ * one, #map and #map/topics for the two maps, #learning for the shelf,
  * #learning/plan/<section> and #learning/<book>/<chapter>/<section>.
  */
 type Route =
@@ -82,8 +82,8 @@ function readRoute(): Route {
   const [tab, book = "", chapter = "", at = ""] = h.split("/");
   if (tab !== "learning") return { tab: "coding" };
   if (book === "plan") return { tab: "learning", page: "plan", at: chapter };
-  // "#learning/kubernetes" is the contents, at that book.
-  return chapter ? { tab: "learning", page: `${book}/${chapter}`, at } : { tab: "learning", page: "", at: book };
+  // "#learning/kubernetes" is that book's first page.
+  return { tab: "learning", page: chapter ? `${book}/${chapter}` : book, at };
 }
 
 const COVER: Route & { tab: "learning" } = { tab: "learning", page: "", at: "" };
@@ -117,7 +117,7 @@ export default function App() {
   const designOpened = designSeen || route.tab === "design";
   const mapOpened = mapSeen || route.tab === "map";
   // The Mind Map tab opens on the map you last had open there, and the
-  // Learning tab on the page. Pressed again, Learning goes to its contents.
+  // Learning tab on the page. Pressed again, Learning goes to the shelf.
   const [lastTopics, setLastTopics] = useState(route.tab === "map" && route.topics);
   const [lastPage, setLastPage] = useState(route.tab === "learning" ? route : undefined);
   const topics = route.tab === "map" ? route.topics : lastTopics;

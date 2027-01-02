@@ -1,24 +1,27 @@
-// Turns the study notes in GoCode's notes/interview_prep/ into the Learning
-// tab's books and weekly plan, and their headings into the knowledge map.
-// Pure, like practice.ts, so Vitest covers it. The page loads this module the
-// first time the Learning tab or the knowledge map opens.
+// Turns the study notes in GoCode into the Learning tab's books and weekly
+// plan, and their headings into the knowledge map. Pure, like practice.ts, so
+// Vitest covers it. The page loads this module the first time the Learning tab
+// or the knowledge map opens.
 //
-// The Kubernetes book is a folder: its README lists the parts ("## Part 1:
-// The core model") and under each the chapters ("1. [Title](01_file.md):
-// note"), and a chapter's "## " headings are its sections. The inference book
-// is one file: "## 3. Title" is a chapter, "### " a section, and the list at
-// the top names the parts ("- **One GPU:** Parts 1 to 5."). The plan is one
-// section of its file, "## 12-week plan", with a table of weeks.
+// notes/books.md lists the books, one link each: "- [Kubernetes](<path>)". A
+// book is a folder, and the link goes to its README. The README lists the
+// parts ("## Part 1: The core model") and under each the chapters ("1.
+// [Title](01_file.md): note"); its other "## " headings are the book's
+// introduction. A chapter's "## " headings are its sections, and "## Quiz" is
+// its quiz (see parseQuiz). A link to any other file is a book in one file:
+// "## 3. Title" is a chapter, "### " a section, and the list at the top names
+// the parts ("- **One GPU:** Parts 1 to 5."). The plan is one section of its
+// file, "## 12-week plan", with a table of weeks.
 
 import { WHOLE, type MapNode } from "./mindmap";
 import { daysBetween, sourceUrl } from "./practice";
 import { joinPath, parseBlocks, type Block } from "./rfc";
 import { maskSiteName } from "./snippet";
 
-const PREP = "notes/interview_prep/";
-export const K8S = `${PREP}kubernetes/`;
-export const GUIDE = `${PREP}inference_infrastructure_guide.md`;
-export const PLAN = `${PREP}ai_engineer_prep_plan.md`;
+export const BOOKS = "notes/books.md";
+export const PLAN = "notes/interview_prep/ai_engineer_prep_plan.md";
+/** The book whose chapters the plan's "K8s" column numbers. */
+const PLANNED = "kubernetes";
 
 export type Prose = Block | { kind: "details"; summary: string; body: Block[] };
 
@@ -28,6 +31,16 @@ export interface Section {
   body: Prose[];
   /** What the list of sections calls it, when that isn't its title. */
   short?: string;
+  /** The words to search in. */
+  text?: string;
+  quiz?: Question[];
+}
+
+export interface Question {
+  ask: string;
+  options: string[];
+  right: number[]; // indexes of options
+  why: Block[];
 }
 
 export interface Chapter {
@@ -37,6 +50,7 @@ export interface Chapter {
   note: string;
   source: string; // on GitHub
   intro: Prose[];
+  text?: string; // the intro's words, to search in
   sections: Section[];
   week?: number;
 }
@@ -47,10 +61,11 @@ export interface Part {
 }
 
 export interface Book {
-  id: string; // "kubernetes"
+  id: string; // "kubernetes", also its first page
   short: string;
   title: string;
-  lead: Prose[];
+  /** The first page: the main idea, then the README's other sections. */
+  home: Chapter;
   parts: Part[];
 }
 
@@ -117,10 +132,51 @@ export function parseProse(text: string): Prose[] {
   }
 }
 
+/**
+ * A chapter's quiz. On GitHub it reads as a list with the answer folded away:
+ *
+ *     **1. Who starts a pod?**
+ *
+ *     - A. The scheduler
+ *     - B. The kubelet
+ *
+ *     <details>
+ *     <summary>Answer</summary>
+ *
+ *     **B.** The scheduler only picks the node.
+ *
+ *     </details>
+ *
+ * "**A, C.**" is a question with two right answers. A question without an
+ * answer among its options is left out.
+ */
+export function parseQuiz(text: string): Question[] {
+  return text
+    .split(/^(?=\*\*\d+\. )/m)
+    .flatMap((piece) => {
+      const ask = piece.match(/^\*\*\d+\. (.+)\*\*$/m)?.[1];
+      const options = [...piece.matchAll(/^- ([A-Z])\. (.+)$/gm)];
+      const [, letters, why] = piece.match(/<\/summary>\s*\*\*([A-Z](?:, [A-Z])*)\.\*\*\s*([\s\S]*?)\s*<\/details>/) ?? [];
+      const right = (letters ?? "").split(", ").map((l) => options.findIndex((o) => o[1] === l));
+      if (!ask || right.includes(-1)) return [];
+      return [{ ask, options: options.map((o) => o[2]), right, why: parseBlocks(why.split("\n")) }];
+    });
+}
+
+/** The words a reader sees, without the marks around them. */
+const words = (md: string) =>
+  md
+    .replace(/^```mermaid\n[\s\S]*?^```$/gm, "")
+    .replace(/^\s*```.*$|<\/?\w+>|^\|[-| ]+\|$|^\s*- /gm, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*|]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /** Hides the site's name, but leaves the addresses of links alone. */
 const clean = (md: string) => md.replace(/\r\n?/g, "\n").replace(/(\]\([^)\s]*\))|[^\]]+|\]/g, (s, link) => link ?? maskSiteName(s));
 
-// --- the two books ---
+// --- the books ---
 
 /** A page before its links are turned into the page's own. */
 interface Draft {
@@ -136,9 +192,23 @@ interface Raw {
   sections: Piece[];
 }
 
-const DRILLS = ["Hands-on", "Check yourself", "Read next"];
+const DRILLS = ["Hands-on", "Quiz", "Check yourself", "Read next"];
 
-/** The chapter files the Kubernetes README lists. */
+/** The books notes/books.md lists, with the path of each one's first file. */
+export const bookList = (md: string) =>
+  [...md.matchAll(/^- \[([^\]]+)\]\(([^)\s]+\.md)\)/gm)].map(([, short, file]) => ({
+    id: anchor(short),
+    short,
+    path: joinPath(BOOKS.replace(/[^/]+$/, ""), file),
+  }));
+
+const isFolder = (path: string) => path.endsWith("/README.md");
+
+/** The files of a book's chapters, as its first file lists them. */
+export const chapterPaths = (path: string, text: string) =>
+  isFolder(path) ? chapterFiles(text).map((file) => path.replace(/[^/]+$/, file)) : [];
+
+/** The chapter files a README lists. */
 export const chapterFiles = (readme: string) => [...readme.matchAll(CHAPTER)].map((m) => m[3]);
 const CHAPTER = /^(\d+)\. \[([^\]]+)\]\((\d+_\w+\.md)\)(?:: (.*))?$/gm;
 
@@ -163,53 +233,59 @@ export function parseLearning(files: Map<string, string>): Learning {
     return made;
   };
 
-  const books: Book[] = [];
-  const leads = new Map<Book, [string, string]>();
+  const books = bookList(texts.get(BOOKS) ?? "").flatMap(({ id, short, path }): Book[] => {
+    const text = texts.get(path);
+    if (!text) return [];
+    const title = text.match(/^# (.*)$/m)?.[1] ?? short;
+    const [top, ...rest] = split(text, "##");
+    const parts = isFolder(path) ? folderParts(id, path, rest) : fileParts(id, path, top, rest);
+    const more = isFolder(path) ? rest.filter((s) => !s.title.startsWith("Part ")) : [];
+    const home = chapter(path, "", id, [{ title: "", text: mainIdea(top.text) }, ...more], { no: "", title: "Introduction", note: "" });
+    return [{ id, short, title, home, parts }];
+  });
 
-  const readme = texts.get(`${K8S}README.md`);
-  if (readme) {
-    const parts = split(readme, "##").flatMap(({ title, text }) => {
+  function folderParts(id: string, readme: string, pieces: Piece[]): Part[] {
+    return pieces.flatMap(({ title, text }) => {
       const chapters = [...text.matchAll(CHAPTER)].flatMap(([, no, title, file, note = ""]) => {
-        const md = texts.get(K8S + file);
+        const path = readme.replace(/[^/]+$/, file);
+        const md = texts.get(path);
         if (!md) return [];
-        const page = `kubernetes/${file.replace(/^\d+_|\.md$/g, "")}`;
-        return chapter(K8S + file, "", page, split(md.replace(/^# .*\n/, ""), "##"), { no, title, note: upper(note) });
+        const page = `${id}/${file.replace(/^\d+_|\.md$/g, "")}`;
+        return chapter(path, "", page, split(md.replace(/^# .*\n/, ""), "##"), { no, title, note: upper(note) });
       });
       return chapters.length ? [{ title: title.replace(/^Part \d+: /, ""), chapters }] : [];
     });
-    const book = { id: "kubernetes", short: "Kubernetes", title: readme.match(/^# (.*)$/m)?.[1] ?? "Kubernetes", lead: [], parts };
-    books.push(book);
-    leads.set(book, [`${K8S}README.md`, mainIdea(readme)]);
   }
 
-  const guide = texts.get(GUIDE);
-  if (guide) {
-    const [top, ...rest] = split(guide, "##");
+  function fileParts(id: string, path: string, top: Piece, pieces: Piece[]): Part[] {
     const named = [...top.text.matchAll(/^- \*\*(.+?):\*\* Parts (\d+) to (\d+)\b/gm)];
     const parts: Part[] = (named.length ? named.map((m) => m[1]) : [""]).map((title) => ({ title, chapters: [] }));
-    for (const { title, text } of rest) {
+    for (const { title, text } of pieces) {
       const [, no = "", name] = title.match(/^(?:(\d+)\. )?(.*)$/)!;
       const [, short, note = ""] = name.match(/^(.*?)(?:: (.*))?$/)!;
       // A heading without a number belongs to the last part.
       const at = named.findIndex((m) => no && Number(no) >= Number(m[2]) && Number(no) <= Number(m[3]));
       parts.at(at)!.chapters.push(
-        chapter(GUIDE, title, `inference/${anchor(short)}`, split(text, "###"), { no, title: short, note: upper(note) }),
+        chapter(path, title, `${id}/${anchor(short)}`, split(text, "###"), { no, title: short, note: upper(note) }),
       );
     }
-    const book = { id: "inference", short: "Inference", title: guide.match(/^# (.*)$/m)?.[1] ?? "Inference", lead: [], parts };
-    books.push(book);
-    leads.set(book, [GUIDE, mainIdea(top.text)]);
+    return parts;
   }
 
   // Every page is known now, so links between them can stay on the page.
-  const prose = (path: string, text: string) => parseProse(ownLinks(text, path, pages));
-  for (const [book, [path, text]] of leads) book.lead = prose(path, text);
-  const k8s = books.filter((b) => b.id === "kubernetes").flatMap(chaptersOf);
-  const plan = texts.has(PLAN) ? parsePlan(texts.get(PLAN)!, prose, k8s) : undefined;
+  const own = (path: string, text: string) => ownLinks(text, path, pages);
+  const prose = (path: string, text: string) => parseProse(own(path, text));
+  const planned = books.filter((b) => b.id === PLANNED).flatMap(chaptersOf);
+  const plan = texts.has(PLAN) ? parsePlan(texts.get(PLAN)!, prose, planned) : undefined;
   for (const [made, { path, text, sections }] of raw) {
     made.intro = prose(path, text);
-    made.sections = sections.map((s) => ({ id: anchor(s.title), title: plain(s.title), body: prose(path, s.text) }));
-    if (made.page.startsWith("kubernetes/")) made.week = plan?.weeks.find((w) => w.chapters.includes(made.no))?.no;
+    made.text = words(text);
+    made.sections = sections.map((s) => {
+      const quiz = s.title === "Quiz" ? parseQuiz(own(path, s.text)) : [];
+      const about = { id: anchor(s.title), title: plain(s.title) };
+      return quiz.length ? { ...about, body: [], quiz } : { ...about, body: prose(path, s.text), text: words(s.text) };
+    });
+    if (planned.includes(made)) made.week = plan?.weeks.find((w) => w.chapters.includes(made.no))?.no;
   }
   return { books, plan };
 }
@@ -226,8 +302,6 @@ function ownLinks(text: string, path: string, pages: Draft[]): string {
 
 function pageOf(file: string, at: string, pages: Draft[]): string | undefined {
   if (file === PLAN) return "#learning/plan";
-  if (!at && file === `${K8S}README.md`) return "#learning/kubernetes";
-  if (!at && file === GUIDE) return "#learning/inference";
   for (const p of pages) {
     if (p.path !== file) continue;
     if (p.anchor === at) return `#learning/${p.page}`;
@@ -294,6 +368,53 @@ export function weekOn(plan: Plan, today: string): { week: Week; when: "next" | 
 
 export const allChapters = (l: Learning) => l.books.flatMap(chaptersOf);
 export const chaptersOf = (b: Book) => b.parts.flatMap((p) => p.chapters);
+/** A book's pages in reading order. */
+export const pagesOf = (b: Book) => [b.home, ...chaptersOf(b)];
+
+export interface Hit {
+  book: Book;
+  chapter: Chapter;
+  section?: Section; // none when the words are in the text before the first one
+  href: string;
+  /** The words around the first match. Every second piece is a match. */
+  around: string[];
+}
+
+/** Sections that hold every word of the query, those of the open book first. */
+export function searchBooks(l: Learning, query: string, open?: Book): Hit[] {
+  const asked = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
+  if (!asked.length) return [];
+  const found: { hit: Hit; score: number }[] = [];
+  for (const book of l.books) {
+    for (const chapter of pagesOf(book)) {
+      const places: { section?: Section; title: string; text: string }[] = [
+        { title: chapter.title, text: chapter.text ?? "" },
+        ...chapter.sections.map((section) => ({ section, title: section.title, text: section.text ?? "" })),
+      ];
+      for (const { section, title, text } of places) {
+        const all = `${title} ${text}`.toLowerCase();
+        if (!asked.every((w) => all.includes(w))) continue;
+        const inTitle = asked.filter((w) => title.toLowerCase().includes(w)).length;
+        const times = asked.reduce((n, w) => n + Math.min(5, all.split(w).length - 1), 0);
+        const href = `#learning/${chapter.page}${section ? `/${section.id}` : ""}`;
+        found.push({
+          hit: { book, chapter, section, href, around: around(text, asked) },
+          score: (book === open ? 1000 : 0) + inTitle * 20 + times,
+        });
+      }
+    }
+  }
+  return found.sort((a, b) => b.score - a.score).map((f) => f.hit);
+}
+
+function around(text: string, asked: string[]): string[] {
+  const any = new RegExp(`(${asked.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  const at = Math.max(0, text.search(any));
+  const from = at < 40 ? 0 : text.indexOf(" ", at - 40) + 1;
+  const piece = text.slice(from, from + 150);
+  const whole = from + 150 >= text.length ? piece : `${piece.replace(/\s\S*$/, "")} …`;
+  return `${from ? "… " : ""}${whole}`.split(any);
+}
 
 /** The knowledge map: book, part, chapter, section. Exercises and reading lists are left out. */
 export function topicMap(l: Learning): MapNode {

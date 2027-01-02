@@ -20,7 +20,7 @@ The switch at the top changes to the knowledge map: the Learning tab's books, pa
 
 ### The Learning tab
 
-The study notes from GoCode's [notes/interview_prep/](https://github.com/LambdaNotFound/GoCode/tree/main/notes/interview_prep), as books with a contents page and chapters, and the weekly plan, which links each week to its chapters. The top of the contents shows the week you are in. The page reads the notes the first time the tab opens, so an edit pushed to GoCode shows within about five minutes, with no deploy.
+The study notes from GoCode, as a shelf of ebooks: numbered contents beside the text, previous and next, search, and a quiz in each chapter. GoCode's [notes/books.md](https://github.com/LambdaNotFound/GoCode/blob/main/notes/books.md) lists the books, so a new one needs only its folder and a line there. Above the shelf is the week you are in of the weekly plan, which links each week to its chapters. The page reads the notes the first time the tab opens, so an edit pushed to GoCode shows within about five minutes, with no deploy.
 
 ```bash
 cd practice

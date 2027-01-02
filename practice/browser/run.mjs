@@ -386,11 +386,13 @@ async function followEveryLink() {
     if (document.documentElement.scrollWidth > innerWidth) wrong.push(`${href} makes the page scroll sideways`);
     if (/leetcode/i.test(shown().innerText)) wrong.push(`${href} shows the site's name`);
     const [, book, page, section] = href.split("/");
-    const at = book === "plan" ? page : page ? section : book;
+    // A section of a book's first page has no chapter in its address.
+    const at = book === "plan" ? page : (section ?? (document.getElementById(`s-${page}`) ? page : ""));
     if (at) {
       const heading = document.getElementById(`s-${at}`)?.querySelector("h2");
-      const strip = document.querySelector(".learn .steps");
-      const covered = strip && getComputedStyle(strip).display === "flex" ? strip.getBoundingClientRect().bottom : 0;
+      const strip = document.querySelector(".learn .bar, .learn .steps");
+      const over = strip && (strip.className === "bar" || getComputedStyle(strip).display === "flex");
+      const covered = over ? strip.getBoundingClientRect().bottom : 0;
       const top = heading?.getBoundingClientRect().top;
       const atPageEnd = scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
       if (!heading) wrong.push(`${href} has no such section`);
@@ -420,6 +422,9 @@ async function learning(ok) {
       ok(`${name}: every link leads to its place`, wrong.length === 0, `${wrong.length}: ${wrong.slice(0, 5).join(", ")}`);
       ok(`${name}: reaches every chapter`, pages > files && topics > files, `${pages} pages, ${topics} topics`);
       ok(`${name}: no errors`, page.errors.length === 0, page.errors[0]);
+      await page.run(() => (location.hash = "#learning/kubernetes"));
+      await page.until(() => /use to build/.test(document.querySelector(".learn h1").textContent));
+      await page.shoot(`${shot}-book`);
       await page.run(() => (location.hash = "#learning/kubernetes/debugging"));
       await page.until(() => /Debugging/.test(document.querySelector(".learn h1").textContent));
       await page.shoot(`${shot}-chapter`);
@@ -436,7 +441,7 @@ async function learning(ok) {
   await learnReady(page);
   const top = () => page.run(() => Math.round(document.getElementById("s-pid-1-and-signals").getBoundingClientRect().top));
   ok("a link to a section opens there", Math.abs((await top()) - 16) < 2, await top());
-  const current = () => page.run(() => document.querySelector('.learn .steps [aria-current="step"]')?.textContent);
+  const current = () => page.run(() => document.querySelector('.contents [aria-current="location"]')?.textContent);
   await page.run(() => document.querySelector(".learn").dispatchEvent(new WheelEvent("wheel", { bubbles: true })));
   await page.run(() => scrollBy({ top: 300, behavior: "instant" }));
   const before = await page.run(() => scrollY);
@@ -446,8 +451,13 @@ async function learning(ok) {
   ok("the list of sections follows", !!(await current()), await current());
   await switchTo(page, "#learning");
   await page.until(() => location.hash === "#learning");
-  ok("pressed again, it opens the contents", await page.run(() => document.querySelector(".learn h1").textContent === "Learning"));
+  ok("pressed again, it opens the shelf", await page.run(() => document.querySelector(".learn h1").textContent === "Learning"));
   ok("the highlight is on its tab", await marksTab(page));
+
+  ok(
+    "the shelf offers to go on reading",
+    await page.run(() => document.querySelector('.shelf .btn[href="#learning/kubernetes/pod_resources"]')?.textContent === "Continue: 2. Pods and resources"),
+  );
 
   await page.run(() => (location.hash = "#map/topics"));
   const node = '.map:not(.off) .mm a.node:not(.whole)';
@@ -470,13 +480,14 @@ async function learning(ok) {
   ok("the switch shows the problem map", await page.run(() => document.querySelector(".map:not(.off) .seg [aria-current]").textContent === "Problems"));
   ok("no errors on the way", page.errors.length === 0, page.errors[0]);
 
+  await Promise.all([ebook(ok, url), ebookOnPhone(ok, url)]);
+
   missing.add("notes/interview_prep/ai_engineer_prep_plan.md");
   const planless = await chrome.newPage(1280, 800);
   await planless.open(`${url}#learning`);
   await learnReady(planless);
-  ok("works without the plan", await planless.run(() => !document.querySelector(".now") && document.querySelectorAll(".book").length === 2));
-  missing.add("notes/interview_prep/kubernetes/README.md");
-  missing.add("notes/interview_prep/inference_infrastructure_guide.md");
+  ok("works without the plan", await planless.run(() => !document.querySelector(".now") && document.querySelectorAll(".shelf li").length === 2));
+  missing.add("notes/books.md");
   const bare = await chrome.newPage(1280, 800);
   await bare.open(`${url}#learning`);
   await bare.until(() => /Could not load/.test(document.querySelector(".view:not(.off)")?.innerText ?? ""));
@@ -484,6 +495,106 @@ async function learning(ok) {
   await bare.run(() => document.querySelector(".view:not(.off) button").click());
   await learnReady(bare); // throws if trying again doesn't bring the notes
   ok("trying again brings the notes", true);
+}
+
+const h1 = (page) => page.run(() => document.querySelector(".learn h1").textContent);
+const atHash = (page, hash) => page.until((h) => location.hash === h, hash);
+
+/** Answers the open chapter's quiz with every first option, and returns how many questions it had. */
+const answerQuiz = (page) =>
+  page.run(async () => {
+    const settle = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+    const button = (text) => [...document.querySelectorAll(".quiz button")].find((b) => b.textContent.startsWith(text));
+    (button("Start") ?? button("Try again")).click();
+    await settle();
+    let asked = 0;
+    while (document.querySelector(".quiz form, form.quiz")) {
+      asked++;
+      if (!document.querySelector(".quiz .go").disabled) return -1; // nothing is chosen yet
+      document.querySelector(".quiz input").click();
+      await settle();
+      document.querySelector(".quiz .go").click();
+      await settle();
+    }
+    return asked;
+  });
+
+/** Every chapter's quiz, the keys and the search, on a wide screen. */
+async function ebook(ok, url) {
+  const page = await chrome.newPage(1280, 800);
+  await page.open(`${url}#learning/kubernetes`);
+  await learnReady(page);
+  const turn = async (key, title) => {
+    await page.press(key);
+    await page.until((t) => document.querySelector(".learn h1").textContent === t, title);
+  };
+  await turn("ArrowRight", "1. The control loop");
+  await turn("ArrowRight", "2. Pods and resources");
+  await turn("ArrowLeft", "1. The control loop");
+  ok("the arrow keys turn the pages", true);
+
+  const folder = "notes/interview_prep/kubernetes/";
+  const wrong = [];
+  for (const [, file] of readGoCode(`${folder}README.md`).matchAll(/\((\d+_\w+\.md)\)/g)) {
+    const written = readGoCode(folder + file).match(/^\*\*\d+\. .*\*\*$/gm)?.length ?? 0;
+    const hash = `#learning/kubernetes/${file.replace(/^\d+_|\.md$/g, "")}`;
+    await page.run((h) => (location.hash = h), hash);
+    await page.until((h) => document.querySelector('.contents [aria-current="page"]')?.getAttribute("href") === h && !!document.querySelector(".quiz"), hash);
+    const asked = await answerQuiz(page);
+    if (!written || asked !== written) wrong.push(`${file} has ${written} questions and asks ${asked}`);
+  }
+  ok("every chapter has a quiz, and asks all of it", wrong.length === 0, wrong.join(", "));
+  const text = () => page.run(() => document.querySelector(".quiz").innerText);
+  ok("the quiz ends with the score", /^\d of \d right\./.test(await text()) && !/Right answer/.test(await text()), await text());
+  await page.run(() => [...document.querySelectorAll(".quiz button")].find((b) => b.textContent === "See the answers").click());
+  await page.until(() => /Right answer/.test(document.querySelector(".quiz").innerText));
+  await page.run(() => document.querySelector(".quiz").scrollIntoView());
+  await page.shoot("learning-quiz-answers");
+
+  await page.run(() => document.activeElement.blur());
+  await page.press("/");
+  await page.until(() => document.activeElement.matches(".contents input"));
+  await page.type("sigterm");
+  await page.until(() => document.querySelectorAll(".found-in mark").length > 0);
+  await page.shoot("learning-search");
+  await page.press("ArrowRight");
+  ok("the arrow keys stay in the search field", (await h1(page)).startsWith("11."), await h1(page));
+  const best = await page.run(() => document.querySelector(".found-in a").getAttribute("href"));
+  await page.press("Enter");
+  await atHash(page, best);
+  await page.press("Escape");
+  await page.until(() => !!document.querySelector('.contents [aria-current="page"]'));
+  ok("search opens a section, and Escape brings the contents back", true);
+
+  await page.run(() => document.querySelector(".contents .head button").click());
+  await page.until(() => !document.querySelector(".contents") && !!document.querySelector(".bar"));
+  await page.shoot("learning-no-contents");
+  await page.run(() => document.querySelector(".bar button").click());
+  await page.until(() => !!document.querySelector(".contents"));
+  ok("the contents hide and come back", true);
+  ok("the ebook: no errors", page.errors.length === 0, page.errors[0]);
+}
+
+async function ebookOnPhone(ok, url) {
+  const page = await chrome.newPage(390, 844, { phone: true });
+  await page.open(`${url}#learning/kubernetes/debugging`);
+  await learnReady(page);
+  const drawer = () => page.run(() => !!document.querySelector(".drawer[open]"));
+  ok("phone: the contents start closed", !(await drawer()));
+  await page.run(() => document.querySelector(".bar button").click());
+  await page.until(() => !!document.querySelector(".drawer[open]"));
+  await page.run(() => new Promise((done) => setTimeout(done, 250)));
+  ok("phone: the contents fit", await page.run(() => document.querySelector(".drawer").scrollWidth <= document.querySelector(".drawer").clientWidth));
+  await page.shoot("learning-phone-contents");
+  await page.run(() => document.querySelector('.drawer a[href="#learning/kubernetes/networking"]').click());
+  await page.until(() => !document.querySelector(".drawer") && /Networking/.test(document.querySelector(".learn h1").textContent));
+  ok("phone: a chapter opens and the contents close", (await h1(page)) === "5. Networking", await h1(page));
+  await page.run(() => document.querySelector(".quiz button").click());
+  await page.until(() => !!document.querySelector("form.quiz"));
+  await page.run(() => document.querySelector("form.quiz").scrollIntoView({ block: "center" }));
+  await page.shoot("learning-phone-quiz");
+  ok("phone: the quiz fits", await fitsAcross(page));
+  ok("phone: no errors", page.errors.length === 0, page.errors[0]);
 }
 
 // --- a direct link, and files that don't arrive ---

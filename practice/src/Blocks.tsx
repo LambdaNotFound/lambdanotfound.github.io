@@ -3,6 +3,7 @@
 
 import { Fragment, createContext, useContext, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { renderMermaid } from "./lib/mermaid";
+import type { Prose } from "./lib/learning";
 import { inline, type Block, type Inline, type Requirement } from "./lib/rfc";
 
 const AWAY = { target: "_blank", rel: "noopener noreferrer" };
@@ -81,6 +82,28 @@ export function Blocks({ blocks }: { blocks: Block[] }) {
       {blocks.map((b, i) => (
         <BlockView key={i} b={b} />
       ))}
+    </>
+  );
+}
+
+/** Blocks, with the folded ones the notes have. */
+export function Body({ prose }: { prose: Prose[] }) {
+  return (
+    <>
+      {prose.map((b, i) =>
+        b.kind === "details" ? (
+          <details key={i}>
+            <summary>
+              <Text text={b.summary} />
+            </summary>
+            <div className="inner">
+              <Blocks blocks={b.body} />
+            </div>
+          </details>
+        ) : (
+          <BlockView key={i} b={b} />
+        ),
+      )}
     </>
   );
 }

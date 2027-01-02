@@ -1,6 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { GUIDE, K8S, PLAN, anchor, chapterFiles, parseLearning, parseProse, topicMap, weekOn } from "./learning";
+import {
+  BOOKS,
+  PLAN,
+  anchor,
+  bookList,
+  chapterPaths,
+  pagesOf,
+  parseLearning,
+  parseProse,
+  parseQuiz,
+  searchBooks,
+  topicMap,
+  weekOn,
+} from "./learning";
 import { places } from "./mindmap";
+
+const K8S = "notes/interview_prep/kubernetes/";
+const GUIDE = "notes/interview_prep/guide.md";
+
+const books = `# Books
+
+The [page](https://example.com/x.md) shows these. Copy [one](interview_prep/kubernetes/README.md).
+
+- [Kubernetes](interview_prep/kubernetes/README.md)
+- [Inference](interview_prep/guide.md)
+`;
 
 const readme = `# Kubernetes from use to build
 
@@ -20,6 +44,8 @@ For engineers.
 ## Setup
 
 1. Not a chapter
+
+See [PID 1](02_pod_resources.md#pid-1-and-signals).
 `;
 
 const chapter1 = `# 1. The control loop
@@ -28,11 +54,51 @@ Loops. Next is [pods](02_pod_resources.md#pid-1-and-signals).
 
 ## Who does what
 
-The [guide](../inference_infrastructure_guide.md#2-one-request-prefill-and-decode) and [a file](labs/kind.yaml).
+The [guide](../guide.md#2-one-request-prefill-and-decode) and [a file](labs/kind.yaml).
 
 \`\`\`bash
 ## not a heading
 \`\`\`
+
+## Quiz
+
+**1. Who *starts* a pod?**
+
+- A. The scheduler
+- B. The kubelet, see [pods](02_pod_resources.md)
+
+<details>
+<summary>Answer</summary>
+
+**B.** The scheduler only picks the node.
+
+</details>
+
+**2. Which two? Choose two.**
+
+- A. One
+- B. Two
+- C. Three
+
+<details>
+<summary>Answer</summary>
+
+**A, C.** Because.
+
+- A list too.
+
+</details>
+
+**3. No answer fits?**
+
+- A. One
+
+<details>
+<summary>Answer</summary>
+
+**D.** There is no D.
+
+</details>
 
 ## Hands-on
 
@@ -97,7 +163,7 @@ Left out.
 
 ### The main project
 
-Build it. Read the [guide](inference_infrastructure_guide.md).
+Build it. Read the [guide](guide.md).
 
 | Week | Dates | Topic | K8s | Mock |
 |---|---|---|---|---|
@@ -107,7 +173,7 @@ Build it. Read the [guide](inference_infrastructure_guide.md).
 
 ### Week 1, day by day
 
-[Lab 1](inference_infrastructure_guide.md#lab-1-by-hand-no-gpu) and [K8s chapter 1](kubernetes/01_control_loop.md).
+[Lab 1](guide.md#lab-1-by-hand-no-gpu) and [K8s chapter 1](kubernetes/01_control_loop.md).
 
 ### Each week: output and pass check
 
@@ -123,6 +189,7 @@ Left out too.
 `;
 
 const all = new Map([
+  [BOOKS, books],
   [`${K8S}README.md`, readme],
   [`${K8S}01_control_loop.md`, chapter1],
   [`${K8S}02_pod_resources.md`, chapter2],
@@ -136,8 +203,35 @@ const [loop, pods] = k8s.parts[0].chapters;
 const json = (x: unknown) => JSON.stringify(x);
 
 describe("the books", () => {
+  it("finds the books and their files from the list", () => {
+    expect(bookList(books)).toEqual([
+      { id: "kubernetes", short: "Kubernetes", path: `${K8S}README.md` },
+      { id: "inference", short: "Inference", path: GUIDE },
+    ]);
+    expect(chapterPaths(`${K8S}README.md`, readme)).toEqual(["01_control_loop.md", "02_pod_resources.md", "10_operators.md"].map((f) => K8S + f));
+    expect(chapterPaths(GUIDE, guide)).toEqual([]);
+  });
+
+  it("needs only files and a line for a new book", () => {
+    const more = new Map(all);
+    more.set(BOOKS, `${books}- [Rust](rust/README.md)\n`);
+    more.set("notes/rust/README.md", "# Rust\n\n**The main idea:** owners.\n\n## Part 1: Start\n\n1. [Owners](01_owners.md): who frees it\n");
+    more.set("notes/rust/01_owners.md", "# 1. Owners\n\nText.\n\n## Moves\n\nA move.");
+    const l = parseLearning(more);
+    expect(l.books.map((b) => b.id)).toEqual(["kubernetes", "inference", "rust"]);
+    expect(pagesOf(l.books[2]).map((c) => c.page)).toEqual(["rust", "rust/owners"]);
+    expect(places(topicMap(l)).some((p) => p.node.href === "#learning/rust/owners/moves")).toBe(true);
+    expect(l.books[2].parts[0].chapters[0].week).toBeUndefined();
+  });
+
+  it("opens a book with its main idea and the README's other sections", () => {
+    expect([k8s.home.page, k8s.home.sections.map((s) => s.id)]).toEqual(["kubernetes", ["setup"]]);
+    expect(json(k8s.home.intro)).toContain("a database plus loops");
+    expect(json(k8s.home.sections)).toContain("(#learning/kubernetes/pod_resources/pid-1-and-signals)");
+    expect(json(inference.home.intro)).toContain("memory");
+  });
+
   it("reads the parts, chapters and notes the README lists", () => {
-    expect(chapterFiles(readme)).toEqual(["01_control_loop.md", "02_pod_resources.md", "10_operators.md"]);
     expect(k8s.title).toBe("Kubernetes from use to build");
     expect(k8s.parts.map((p) => [p.title, p.chapters.map((c) => `${c.no} ${c.title}`)])).toEqual([
       ["The core model", ["1 The control loop", "2 Pods and resources"]],
@@ -147,7 +241,7 @@ describe("the books", () => {
   });
 
   it("cuts a chapter at its headings, and not inside code", () => {
-    expect(loop.sections.map((s) => s.id)).toEqual(["who-does-what", "hands-on", "check-yourself"]);
+    expect(loop.sections.map((s) => s.id)).toEqual(["who-does-what", "quiz", "hands-on", "check-yourself"]);
     expect(json(loop.sections[0].body)).toContain("## not a heading");
   });
 
@@ -158,7 +252,7 @@ describe("the books", () => {
     ]);
     const [, two] = inference.parts[0].chapters;
     expect([two.title, two.note]).toEqual(["One request", "Prefill and decode"]);
-    expect(two.source).toMatch(/inference_infrastructure_guide\.md#2-one-request-prefill-and-decode$/);
+    expect(two.source).toMatch(/guide\.md#2-one-request-prefill-and-decode$/);
   });
 
   it("leaves out what is missing", () => {
@@ -174,7 +268,7 @@ describe("the books", () => {
 
 describe("text", () => {
   it("turns <details> into a block between its neighbors", () => {
-    const body = loop.sections[1].body;
+    const body = loop.sections[2].body;
     expect(body.map((b) => b.kind)).toEqual(["details", "p"]);
     expect(body[0]).toMatchObject({ summary: "What `happened`", body: [{ kind: "list", items: ["It came back."] }] });
     expect(parseProse("a\n\nb")).toHaveLength(2);
@@ -184,7 +278,7 @@ describe("text", () => {
     expect(json(loop.intro)).toContain("(#learning/kubernetes/pod_resources/pid-1-and-signals)");
     expect(json(loop.sections[0].body)).toContain("(#learning/inference/one-request)");
     expect(json(loop.sections[0].body)).toMatch(/\(https:\/\/github\.com\/[^)]*\/blob\/main\/notes\/interview_prep\/kubernetes\/labs\/kind\.yaml\)/);
-    expect(json(k8s.lead)).toContain("(#learning/kubernetes/control_loop)");
+    expect(json(k8s.home.intro)).toContain("(#learning/kubernetes/control_loop)");
   });
 
   it("hides the site's name but keeps the address of a link", () => {
@@ -194,6 +288,47 @@ describe("text", () => {
   it("makes GitHub's anchors", () => {
     expect(anchor("PV, PVC and `StorageClass`")).toBe("pv-pvc-and-storageclass");
     expect(anchor("How NVIDIA's plugin works?")).toBe("how-nvidias-plugin-works");
+  });
+});
+
+describe("the quiz", () => {
+  it("reads the questions, and leaves out one without a right answer", () => {
+    const { quiz, text, body } = loop.sections[1];
+    expect(quiz).toHaveLength(2);
+    expect(quiz![0]).toMatchObject({ ask: "Who *starts* a pod?", right: [1], why: [{ kind: "p", text: "The scheduler only picks the node." }] });
+    expect(quiz![0].options[1]).toBe("The kubelet, see [pods](#learning/kubernetes/pod_resources)");
+    expect(quiz![1].right).toEqual([0, 2]);
+    expect(quiz![1].why.map((b) => b.kind)).toEqual(["p", "list"]);
+    expect([text, body]).toEqual([undefined, []]); // so the search doesn't give the answers away
+  });
+
+  it("finds none in plain text", () => {
+    expect(parseQuiz("Just text.\n\n- A. a list")).toEqual([]);
+  });
+});
+
+describe("the search", () => {
+  const find = (q: string, open = k8s) => searchBooks(learning, q, open).map((h) => h.href);
+  it("finds the sections that hold every word", () => {
+    expect(find("sigterm")).toEqual(["#learning/kubernetes/pod_resources/pid-1-and-signals"]);
+    expect(find("SIGTERM loops")).toEqual([]);
+    expect(find("  ")).toEqual([]);
+    expect(find("s.gterm")).toEqual([]); // a pattern's mark is only a letter here
+  });
+
+  it("puts the open book first, then the best match", () => {
+    expect(find("text", inference)[0]).toMatch(/^#learning\/inference/);
+    expect(find("memory")).toEqual(["#learning/inference"]);
+    expect(find("pods")[0]).toBe("#learning/kubernetes/pod_resources");
+  });
+
+  it("shows the words around a match, without the marks", () => {
+    const [hit] = searchBooks(learning, "database", k8s);
+    expect(hit.around).toEqual(["The main idea: a ", "database", " plus loops. See chapter 1."]);
+  });
+
+  it("keeps quiz answers out", () => {
+    expect(find("only picks")).toEqual([]);
   });
 });
 

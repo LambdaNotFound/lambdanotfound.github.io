@@ -1,31 +1,35 @@
-// The Learning tab: the study notes as books with chapters, and the weekly
+// The Learning tab: a shelf of books, each read like an ebook, and the weekly
 // plan. Loaded the first time the tab opens.
 
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import { BlockView, Blocks, Text } from "./Blocks";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Body } from "./Blocks";
+import { OnGitHub, Reader, Sections, Top, loadBookmarks } from "./Reader";
 import { Steps } from "./Steps";
-import { allChapters, chaptersOf, weekOn, type Book, type Chapter, type Learning, type Plan, type Prose, type Section } from "./lib/learning";
+import { allChapters, chaptersOf, weekOn, type Book, type Learning, type Plan } from "./lib/learning";
 import { pacificNow } from "./lib/practice";
 
 interface Props {
   learning: Learning;
-  page: string; // "" for the contents, "plan", or a chapter's page
-  at: string; // a section to open at, or a book on the contents page
+  page: string; // "" for the shelf, "plan", a book, or a chapter's page
+  at: string; // a section to open at
   visit: number; // counts the links followed, so following one again jumps again
   active: boolean;
 }
 
 export default function LearningTab({ learning, page, at, visit, active }: Props) {
-  const book = learning.books.find((b) => chaptersOf(b).some((c) => c.page === page));
-  const chapter = book && chaptersOf(book).find((c) => c.page === page);
-  const { plan } = learning;
+  const { plan, books } = learning;
+  const [id, name] = page.split("/");
+  const book = books.find((b) => b.id === id);
+  // "#learning/kubernetes/setup" is a section of the book's first page.
+  const section = book?.home.sections.find((s) => s.id === name)?.id;
+  const chapter = book && (page === id || section ? book.home : chaptersOf(book).find((c) => c.page === page));
   const body =
     page === "" ? (
-      <Contents learning={learning} />
+      <Shelf learning={learning} active={active} />
     ) : page === "plan" && plan ? (
       <PlanPage plan={plan} active={active} />
     ) : book && chapter ? (
-      <ChapterPage key={page} book={book} chapter={chapter} active={active} />
+      <Reader learning={learning} book={book} chapter={chapter} visit={visit} active={active} />
     ) : (
       <>
         <Top crumb={<a href="#learning">Learning</a>} title="Not found" />
@@ -35,7 +39,7 @@ export default function LearningTab({ learning, page, at, visit, active }: Props
       </>
     );
   return (
-    <Jump at={at} visit={visit} page={page}>
+    <Jump at={section ?? at} visit={visit} page={page}>
       {body}
     </Jump>
   );
@@ -49,7 +53,7 @@ export default function LearningTab({ learning, page, at, visit, active }: Props
 function Jump({ at, visit, page, children }: { at: string; visit: number; page: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!visit || (!page && !at)) return; // App puts the contents page back where it was
+    if (!visit || (!page && !at)) return; // App puts the shelf back where it was
     const go = () => {
       const section = at && document.getElementById(`s-${at}`);
       if (section) section.scrollIntoView({ block: "start", behavior: "instant" });
@@ -74,51 +78,57 @@ function Jump({ at, visit, page, children }: { at: string; visit: number; page: 
   );
 }
 
-function Top({ crumb, title, children }: { crumb: ReactNode; title: string; children?: ReactNode }) {
-  return (
-    <header>
-      <p className="crumb">{crumb}</p>
-      <h1>{title}</h1>
-      {children}
-    </header>
-  );
-}
+// --- the shelf ---
 
-const named = (c: Chapter) => (c.no ? `${c.no}. ${c.title}` : c.title);
-
-// --- the contents page ---
-
-function Contents({ learning }: { learning: Learning }) {
+function Shelf({ learning, active }: { learning: Learning; active: boolean }) {
+  // Read again each time the tab comes back, since reading moves the bookmark.
+  const marks = useMemo(loadBookmarks, [active]);
   return (
     <>
       <Top crumb="Books and a weekly plan" title="Learning" />
       {learning.plan && <ThisWeek plan={learning.plan} learning={learning} />}
-      {learning.books.map((b) => (
-        <section className="book" id={`s-${b.id}`} key={b.id}>
-          <div className="prose">
-            <h2>{b.title}</h2>
-            <Body prose={b.lead} />
-          </div>
-          {b.parts.map((p, i) => (
-            <div className="part" key={i}>
-              <h3>{p.title}</h3>
-              <ul className="toc">
-                {p.chapters.map((c) => (
-                  <li key={c.page}>
-                    <a href={`#learning/${c.page}`}>
-                      <span className="n">{c.no}</span>
-                      <b>{c.title}</b>
-                      <span className="wk">{c.week && `week ${c.week}`}</span>
-                      {c.note && <span className="about">{c.note}</span>}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+      <section className="stack" aria-label="Books">
+        <h2>Books</h2>
+        <ul className="shelf">
+          {learning.books.map((b, i) => (
+            <OnShelf key={b.id} book={b} color={i % 4} mark={marks[b.id]} />
           ))}
-        </section>
-      ))}
+        </ul>
+      </section>
     </>
+  );
+}
+
+function OnShelf({ book, color, mark }: { book: Book; color: number; mark?: string }) {
+  const chapters = chaptersOf(book);
+  const at = chapters.find((c) => c.page === mark);
+  return (
+    <li>
+      <a className={`cover c${color}`} href={`#learning/${book.id}`} tabIndex={-1} aria-hidden="true">
+        <span>{book.short}</span>
+        <small>{chapters.length} chapters</small>
+      </a>
+      <div className="blurb">
+        <h3>
+          <a href={`#learning/${book.id}`}>{book.title}</a>
+        </h3>
+        <div className="prose small">
+          <Body prose={book.home.intro} />
+        </div>
+        <p className="small soft">{book.parts.map((p) => p.title).join(" · ")}</p>
+        <div className="row">
+          {at && (
+            <a className="btn primary" href={`#learning/${at.page}`}>
+              Continue: {at.no && `${at.no}. `}
+              {at.title}
+            </a>
+          )}
+          <a className={at ? "btn" : "btn primary"} href={`#learning/${book.id}`}>
+            {at ? "Contents" : "Start reading"}
+          </a>
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -153,75 +163,10 @@ function ThisWeek({ plan, learning }: { plan: Plan; learning: Learning }) {
   );
 }
 
-// --- a page to read: a chapter, or the plan ---
-
-function Reading({ intro, sections, active, numbered, children }: { intro: Prose[]; sections: Section[]; active: boolean; numbered: boolean; children?: ReactNode }) {
-  const items = useMemo(() => sections.map((s) => ({ id: `s-${s.id}`, title: s.short ?? s.title })), [sections]);
-  return (
-    <div className={items.length > 1 ? "dbody" : undefined}>
-      {items.length > 1 && <Steps label="Sections" items={items} active={active} numbered={numbered} />}
-      <div className="content">
-        {intro.length > 0 && (
-          <div className="step prose">
-            <Body prose={intro} />
-          </div>
-        )}
-        {sections.map((s) => (
-          <section className="step prose" id={`s-${s.id}`} key={s.id}>
-            <h2>{s.title}</h2>
-            <Body prose={s.body} />
-          </section>
-        ))}
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ChapterPage({ book, chapter: c, active }: { book: Book; chapter: Chapter; active: boolean }) {
-  const all = chaptersOf(book);
-  const i = all.indexOf(c);
-  return (
-    <div className="design">
-      <Top
-        crumb={
-          <>
-            <a href="#learning">Learning</a> / <a href={`#learning/${book.id}`}>{book.short}</a>
-          </>
-        }
-        title={named(c)}
-      >
-        <div className="facts">
-          {c.week && (
-            <a className="fact" href={`#learning/plan/week-${c.week}`}>
-              Week {c.week}
-            </a>
-          )}
-          <OnGitHub href={c.source} />
-        </div>
-      </Top>
-      <Reading intro={c.intro} sections={c.sections} active={active} numbered>
-        <nav className="turn" aria-label="Chapters">
-          <Turn to={all[i - 1]} word="Previous" />
-          <Turn to={all[i + 1]} word="Next" />
-        </nav>
-      </Reading>
-    </div>
-  );
-}
-
-function Turn({ to, word }: { to?: Chapter; word: string }) {
-  return to ? (
-    <a href={`#learning/${to.page}`}>
-      <span className="small soft">{word}</span>
-      <b>{named(to)}</b>
-    </a>
-  ) : (
-    <span />
-  );
-}
+// --- the plan ---
 
 function PlanPage({ plan, active }: { plan: Plan; active: boolean }) {
+  const items = useMemo(() => plan.sections.map((s) => ({ id: `s-${s.id}`, title: s.short ?? s.title })), [plan]);
   return (
     <div className="design">
       <Top
@@ -236,38 +181,12 @@ function PlanPage({ plan, active }: { plan: Plan; active: boolean }) {
           <OnGitHub href={plan.source} />
         </div>
       </Top>
-      <Reading intro={plan.intro} sections={plan.sections} active={active} numbered={false} />
+      <div className="dbody">
+        <Steps label="Sections" items={items} active={active} numbered={false} />
+        <div className="content">
+          <Sections intro={plan.intro} sections={plan.sections} />
+        </div>
+      </div>
     </div>
-  );
-}
-
-function OnGitHub({ href }: { href: string }) {
-  return (
-    <a className="fact" href={href} target="_blank" rel="noopener noreferrer">
-      On GitHub ↗
-    </a>
-  );
-}
-
-function Body({ prose }: { prose: Prose[] }) {
-  return (
-    <>
-      {prose.map((b, i) => (
-        <Fragment key={i}>
-          {b.kind === "details" ? (
-            <details>
-              <summary>
-                <Text text={b.summary} />
-              </summary>
-              <div className="inner">
-                <Blocks blocks={b.body} />
-              </div>
-            </details>
-          ) : (
-            <BlockView b={b} />
-          )}
-        </Fragment>
-      ))}
-    </>
   );
 }

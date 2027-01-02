@@ -9,11 +9,9 @@ export interface Step {
   time?: string;
 }
 
-export function Steps({ label, items, active, numbered = true }: { label: string; items: Step[]; active: boolean; numbered?: boolean }) {
-  const [current, setCurrent] = useState(items[0]?.id);
-  const list = useRef<HTMLOListElement>(null);
-  const ids = items.map((s) => s.id).join(" ");
-
+/** The id of the section being read. It follows the scroll while its tab is open. */
+export function useReading(ids: string, active: boolean) {
+  const [current, setCurrent] = useState(ids.split(" ", 1)[0]);
   useEffect(() => {
     if (!active || !("IntersectionObserver" in window)) return;
     const io = new IntersectionObserver(
@@ -28,6 +26,12 @@ export function Steps({ label, items, active, numbered = true }: { label: string
     }
     return () => io.disconnect();
   }, [active, ids]);
+  return [current, setCurrent] as const;
+}
+
+export function Steps({ label, items, active, numbered = true }: { label: string; items: Step[]; active: boolean; numbered?: boolean }) {
+  const [current, setCurrent] = useReading(items.map((s) => s.id).join(" "), active);
+  const list = useRef<HTMLOListElement>(null);
 
   // As a strip, keep the current section in view.
   useEffect(() => {
