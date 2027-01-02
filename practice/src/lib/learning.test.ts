@@ -191,8 +191,8 @@ const json = (x: unknown) => JSON.stringify(x);
 describe("the books", () => {
   it("finds the books and their files from the list", () => {
     expect(bookList(books)).toEqual([
-      { id: "kubernetes", short: "Kubernetes", path: `${K8S}README.md` },
-      { id: "inference", short: "Inference", path: `${INF}README.md` },
+      { id: "kubernetes", papers: false, short: "Kubernetes", path: `${K8S}README.md` },
+      { id: "inference", papers: false, short: "Inference", path: `${INF}README.md` },
     ]);
     expect(chapterPaths(`${K8S}README.md`, readme)).toEqual(["01_control_loop.md", "02_pod_resources.md", "10_operators.md"].map((f) => K8S + f));
   });
@@ -207,6 +207,23 @@ describe("the books", () => {
     expect(pagesOf(l.books[2]).map((c) => c.page)).toEqual(["rust", "rust/owners"]);
     expect(places(topicMap(l)).some((p) => p.node.href === "#learning/rust/owners/moves")).toBe(true);
     expect(l.books[2].parts[0].chapters[0].week).toBeUndefined();
+  });
+
+  it("keeps guides to papers apart, and maps each as one topic", () => {
+    const more = new Map(all);
+    more.set(BOOKS, `${books}\n## Papers\n\nTo add one, write its file.\n\n- [Papers](interview_prep/papers/README.md)\n`);
+    const dir = "notes/interview_prep/papers/";
+    more.set(`${dir}README.md`, "# Papers\n\n## Part 1: The model\n\n1. [GPT](01_gpt.md): one token\n2. [Orca](02_orca.md)\n");
+    more.set(`${dir}01_gpt.md`, "# 1. GPT\n\nSee [pods](../kubernetes/02_pod_resources.md).\n\n## The one idea\n\nA loop.");
+    more.set(`${dir}02_orca.md`, "# 2. Orca\n\n## The one idea\n\nEvery step.");
+    more.set(PLAN, all.get(PLAN)!.replace("| Mock |", "| [Paper](papers/README.md) |").replace("| Rate limiter 3 |", "| 2 |"));
+    const l = parseLearning(more);
+    expect(l.books.map((b) => b.papers)).toEqual([false, false, true]);
+    const [gpt, orca] = l.books[2].parts[0].chapters;
+    expect(json(gpt.intro)).toContain("(#learning/kubernetes/pod_resources)");
+    expect(orca.week).toBe(l.plan!.weeks.find((w) => w.chapters.some((c) => c.book === "Paper"))!.no);
+    expect(places(topicMap(l)).slice(-4).map((p) => p.node.href ?? p.node.name)).toEqual(["Papers", "The model", "#learning/papers/gpt", "#learning/papers/orca"]);
+    expect(searchBooks(l, "loop", l.books[2])[0].href).toBe("#learning/papers/gpt/the-one-idea");
   });
 
   it("opens a book with its main idea and the README's other sections", () => {

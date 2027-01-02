@@ -1,9 +1,9 @@
-// The Learning tab: a shelf of books, each read like an ebook, and the weekly
-// plan. Loaded the first time the tab opens.
+// The Learning tab: a shelf of books, each read like an ebook, guides to papers
+// next to them, and the weekly plan. Loaded the first time the tab opens.
 
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Body } from "./Blocks";
-import { OnGitHub, Reader, Sections, Top, loadBookmarks } from "./Reader";
+import { Chapters, OnGitHub, Reader, Sections, Top, loadBookmarks } from "./Reader";
 import { Steps } from "./Steps";
 import { allChapters, chaptersOf, weekOn, type Book, type Learning, type Plan } from "./lib/learning";
 import { pacificNow } from "./lib/practice";
@@ -83,18 +83,28 @@ function Jump({ at, visit, page, children }: { at: string; visit: number; page: 
 function Shelf({ learning, active }: { learning: Learning; active: boolean }) {
   // Read again each time the tab comes back, since reading moves the bookmark.
   const marks = useMemo(loadBookmarks, [active]);
+  const books = learning.books.filter((b) => !b.papers);
+  const papers = learning.books.filter((b) => b.papers);
   return (
     <>
-      <Top crumb="Books and a weekly plan" title="Learning" />
+      <Top crumb={papers.length ? "Books, papers and a weekly plan" : "Books and a weekly plan"} title="Learning" />
       {learning.plan && <ThisWeek plan={learning.plan} learning={learning} />}
       <section className="stack" aria-label="Books">
         <h2>Books</h2>
         <ul className="shelf">
-          {learning.books.map((b, i) => (
+          {books.map((b, i) => (
             <OnShelf key={b.id} book={b} color={i % 4} mark={marks[b.id]} />
           ))}
         </ul>
       </section>
+      {papers.map((b) => (
+        <section className="stack" aria-label={b.short} key={b.id}>
+          <h2>
+            <a href={`#learning/${b.id}`}>{b.short}</a>
+          </h2>
+          <Chapters book={b} />
+        </section>
+      ))}
     </>
   );
 }

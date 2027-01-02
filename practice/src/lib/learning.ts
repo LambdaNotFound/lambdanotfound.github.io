@@ -8,7 +8,9 @@
 // parts ("## Part 1: The core model") and under each the chapters ("1.
 // [Title](01_file.md): note"); its other "## " headings are the book's
 // introduction. A chapter's "## " headings are its sections, and "## Quiz" is
-// its quiz (see parseQuiz). The plan is one section of its file, "## 12-week
+// its quiz (see parseQuiz). What the list has under "## Papers" is written the
+// same way, with a guide to a paper in place of each chapter, and the tab shows
+// it as a section of its own next to the books. The plan is one section of its file, "## 12-week
 // plan", with a table of weeks. A column of the table whose heading links to a
 // book's README numbers that book's chapters.
 
@@ -59,6 +61,8 @@ export interface Part {
 
 export interface Book {
   id: string; // "kubernetes", also its first page
+  /** Guides to papers, which the tab lists next to the books. */
+  papers: boolean;
   short: string;
   title: string;
   /** The first page: the main idea, then the README's other sections. */
@@ -191,13 +195,16 @@ interface Raw {
 
 const DRILLS = ["Hands-on", "Quiz", "Check yourself", "Read next"];
 
-/** The books notes/books.md lists, with the path of each one's first file. */
+/** What notes/books.md lists, with the path of each one's first file. */
 export const bookList = (md: string) =>
-  [...md.matchAll(/^- \[([^\]]+)\]\(([^)\s]+\.md)\)/gm)].map(([, short, file]) => ({
-    id: anchor(short),
-    short,
-    path: joinPath(BOOKS.replace(/[^/]+$/, ""), file),
-  }));
+  split(md, "##").flatMap(({ title, text }) =>
+    [...text.matchAll(/^- \[([^\]]+)\]\(([^)\s]+\.md)\)/gm)].map(([, short, file]) => ({
+      id: anchor(short),
+      papers: title === "Papers",
+      short,
+      path: joinPath(BOOKS.replace(/[^/]+$/, ""), file),
+    })),
+  );
 
 /** The files of a book's chapters, as its README lists them. */
 export const chapterPaths = (path: string, readme: string) => [...readme.matchAll(CHAPTER)].map((m) => path.replace(/[^/]+$/, m[3]));
@@ -223,7 +230,7 @@ export function parseLearning(files: Map<string, string>): Learning {
     return made;
   };
 
-  const books = bookList(texts.get(BOOKS) ?? "").flatMap(({ id, short, path }): Book[] => {
+  const books = bookList(texts.get(BOOKS) ?? "").flatMap(({ id, papers, short, path }): Book[] => {
     const text = texts.get(path);
     if (!text) return [];
     const title = text.match(/^# (.*)$/m)?.[1] ?? short;
@@ -231,7 +238,7 @@ export function parseLearning(files: Map<string, string>): Learning {
     const parts = partsOf(id, path, rest);
     const more = rest.filter((s) => !s.title.startsWith("Part "));
     const home = chapter(path, id, [{ title: "", text: mainIdea(top.text) }, ...more], { no: "", title: "Introduction", note: "" });
-    return [{ id, short, title, home, parts }];
+    return [{ id, papers, short, title, home, parts }];
   });
 
   function partsOf(id: string, readme: string, pieces: Piece[]): Part[] {
@@ -401,18 +408,22 @@ function around(text: string, asked: string[]): string[] {
   return `${from ? "… " : ""}${whole}`.split(any);
 }
 
-/** The knowledge map: book, part, chapter, section. Exercises and reading lists are left out. */
+/**
+ * The knowledge map: book, part, chapter, section. Exercises and reading lists
+ * are left out, and so are the sections of a paper's guide, which are the same
+ * in every guide.
+ */
 export function topicMap(l: Learning): MapNode {
   const leaf = (name: string, page: string, count = 1): MapNode => ({ name, count, kids: [], href: `#learning/${page}` });
   const branch = (name: string, kids: MapNode[]): MapNode => ({ name, kids, count: kids.reduce((n, k) => n + k.count, 0) });
-  const topic = (c: Chapter) => {
+  const topic = (b: Book) => (c: Chapter) => {
     const name = c.no ? `${c.no}. ${c.title}` : c.title;
-    const sections = c.sections.filter((s) => !DRILLS.includes(s.title));
+    const sections = b.papers ? [] : c.sections.filter((s) => !DRILLS.includes(s.title));
     if (!sections.length) return leaf(name, c.page);
     return branch(name, [leaf(WHOLE, c.page, 0), ...sections.map((s) => leaf(s.title, `${c.page}/${s.id}`))]);
   };
   return branch(
     "Learn",
-    l.books.map((b) => branch(b.short, b.parts.map((p) => branch(p.title, p.chapters.map(topic))))),
+    l.books.map((b) => branch(b.short, b.parts.map((p) => branch(p.title, p.chapters.map(topic(b)))))),
   );
 }

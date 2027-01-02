@@ -180,13 +180,15 @@ export function Reader({ learning, book, chapter, at, visit, active }: Props) {
           {chapter === book.home ? (
             <>
               <Sections intro={chapter.intro} sections={[]} />
-              <Chapters book={book} />
+              <section className="stack" aria-label={book.papers ? "Papers" : "Chapters"}>
+                <Chapters book={book} />
+              </section>
               <Sections intro={[]} sections={chapter.sections} />
             </>
           ) : (
             <Sections intro={chapter.intro} sections={chapter.sections} />
           )}
-          <nav className="turn" aria-label="Chapters">
+          <nav className="turn" aria-label="Previous and next">
             <Turn to={prev} word="← Previous" />
             <Turn to={next} word="Next →" />
           </nav>
@@ -207,10 +209,10 @@ function Turn({ to, word }: { to?: Chapter; word: string }) {
   );
 }
 
-/** The book's first page lists its chapters with what each is about. */
-function Chapters({ book }: { book: Book }) {
+/** A book's chapters with what each is about, for its first page and the shelf's papers. */
+export function Chapters({ book }: { book: Book }) {
   return (
-    <section className="stack" aria-label="Chapters">
+    <>
       {book.parts.map((p, i) => (
         <div className="part" key={i}>
           <h3>{p.title}</h3>
@@ -228,7 +230,7 @@ function Chapters({ book }: { book: Book }) {
           </ul>
         </div>
       ))}
-    </section>
+    </>
   );
 }
 
@@ -335,8 +337,8 @@ function Contents({ learning, book, chapter, at, visit, active, query, setQuery,
           ref={search}
           type="search"
           value={query}
-          placeholder="Search the books"
-          aria-label="Search the books"
+          placeholder="Search books and papers"
+          aria-label="Search books and papers"
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -361,7 +363,7 @@ function Contents({ learning, book, chapter, at, visit, active, query, setQuery,
               </section>
             ))}
             <p className="keys">
-              <kbd>←</kbd> <kbd>→</kbd> change the chapter, <kbd>/</kbd> searches
+              <kbd>←</kbd> <kbd>→</kbd> change the page, <kbd>/</kbd> searches
             </p>
           </>
         )}

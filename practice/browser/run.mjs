@@ -427,6 +427,8 @@ async function learning(ok) {
       await learnReady(page);
       const shot = `learning-${name.replace(" ", "-")}`;
       await page.shoot(shot);
+      await page.run(() => document.querySelector('section[aria-label="Papers"]').scrollIntoView({ behavior: "instant" }));
+      await page.shoot(`${shot}-papers`);
       const { wrong, pages, topics } = await page.run(followEveryLink);
       ok(`${name}: every link leads to its place`, wrong.length === 0, `${wrong.length}: ${wrong.slice(0, 5).join(", ")}`);
       ok(`${name}: reaches every chapter`, pages > files && topics > files, `${pages} pages, ${topics} topics`);
@@ -440,6 +442,9 @@ async function learning(ok) {
       await page.run(() => (location.hash = "#learning/inference/production"));
       await page.until(() => /production/.test(document.querySelector(".learn h1").textContent));
       await page.shoot(`${shot}-table`);
+      await page.run(() => (location.hash = "#learning/papers/orca"));
+      await page.until(() => /Orca/.test(document.querySelector(".learn h1").textContent));
+      await page.shoot(`${shot}-paper`);
       await page.run(() => (location.hash = "#map/topics"));
       await page.until(() => !!document.querySelector(".map:not(.off) .mm .node"));
       await page.shoot(`${shot}-map`);
@@ -465,6 +470,11 @@ async function learning(ok) {
   await page.until(() => location.hash === "#learning");
   ok("pressed again, it opens the shelf", await page.run(() => document.querySelector(".learn h1").textContent === "Learning"));
   ok("the highlight is on its tab", await marksTab(page));
+
+  // Every paper is on the shelf, under a heading of its own and not among the books.
+  const papers = bookFiles().flatMap((f) => (f.hash.startsWith("#learning/papers/") ? f.hash : []));
+  const listed = await page.run(() => [...document.querySelectorAll('section[aria-label="Papers"] .toc a')].map((a) => a.getAttribute("href")));
+  ok("the shelf lists the papers next to the books", papers.length > 0 && papers.join() === listed.join(), listed.join());
 
   ok(
     "the shelf offers to go on reading",
