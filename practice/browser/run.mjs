@@ -403,9 +403,18 @@ async function followEveryLink() {
   return { wrong, pages: new Set([...seen].map((h) => h.split("/").slice(0, 3).join("/"))).size, topics: fromMap.size };
 }
 
+/** Every chapter of the books notes/books.md lists, with its page and file. */
+const bookFiles = () =>
+  [...readGoCode("notes/books.md").matchAll(/^- \[([^\]]+)\]\((\S+\/)README\.md\)/gm)].flatMap(([, name, folder]) =>
+    [...readGoCode(`notes/${folder}README.md`).matchAll(/\((\d+_\w+\.md)\)/g)].map(([, file]) => ({
+      file: `notes/${folder}${file}`,
+      hash: `#learning/${name.toLowerCase()}/${file.replace(/^\d+_|\.md$/g, "")}`,
+    })),
+  );
+
 async function learning(ok) {
   const { url, asked, missing } = await serve(NEW, { state: real });
-  const files = readGoCode("notes/interview_prep/kubernetes/README.md").match(/\(\d+_\w+\.md\)/g).length;
+  const files = bookFiles().length;
   await Promise.all(
     [
       ["1280", 1280, 900],
@@ -428,6 +437,9 @@ async function learning(ok) {
       await page.run(() => (location.hash = "#learning/kubernetes/debugging"));
       await page.until(() => /Debugging/.test(document.querySelector(".learn h1").textContent));
       await page.shoot(`${shot}-chapter`);
+      await page.run(() => (location.hash = "#learning/inference/production"));
+      await page.until(() => /production/.test(document.querySelector(".learn h1").textContent));
+      await page.shoot(`${shot}-table`);
       await page.run(() => (location.hash = "#map/topics"));
       await page.until(() => !!document.querySelector(".map:not(.off) .mm .node"));
       await page.shoot(`${shot}-map`);
@@ -533,11 +545,9 @@ async function ebook(ok, url) {
   await turn("ArrowLeft", "1. The control loop");
   ok("the arrow keys turn the pages", true);
 
-  const folder = "notes/interview_prep/kubernetes/";
   const wrong = [];
-  for (const [, file] of readGoCode(`${folder}README.md`).matchAll(/\((\d+_\w+\.md)\)/g)) {
-    const written = readGoCode(folder + file).match(/^\*\*\d+\. .*\*\*$/gm)?.length ?? 0;
-    const hash = `#learning/kubernetes/${file.replace(/^\d+_|\.md$/g, "")}`;
+  for (const { file, hash } of bookFiles()) {
+    const written = readGoCode(file).match(/^\*\*\d+\. .*\*\*$/gm)?.length ?? 0;
     await page.run((h) => (location.hash = h), hash);
     await page.until((h) => document.querySelector('.contents [aria-current="page"]')?.getAttribute("href") === h && !!document.querySelector(".quiz"), hash);
     const asked = await answerQuiz(page);

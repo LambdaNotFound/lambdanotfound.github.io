@@ -277,6 +277,7 @@ header .lead { max-width: 65ch; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fact { font: 500 13px/1 var(--num); padding: 6px 8px; background: var(--sheet); border: 1px solid var(--line); border-radius: 3px; color: var(--ink); text-decoration: none; }
 a.fact:hover { border-color: var(--ink); }
+.now .fact { padding-block: 4px; line-height: 1.35; }
 
 .dlist { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
 .dlist li { border-bottom: 1px solid var(--line); }
@@ -519,7 +520,7 @@ a.node:hover { border-color: var(--ink); }
 .contents li > a:hover { background: var(--tint); }
 .contents li > a[aria-current="page"] { background: var(--tint); font-weight: 600; box-shadow: inset 3px 0 0 var(--mark); }
 .contents ol ol { margin: 2px 0 6px 13px; border-left: 1px solid var(--line); }
-.contents ol ol a { grid-template-columns: 38px minmax(0, 1fr); padding: 5px 8px; font-size: 13.5px; font-weight: 400; color: var(--soft); }
+.contents ol ol a { grid-template-columns: 44px minmax(0, 1fr); padding: 5px 8px; font-size: 13.5px; font-weight: 400; color: var(--soft); }
 .contents ol ol a .n { font-size: 12px; font-weight: 400; }
 .contents ol ol a[aria-current] { color: var(--ink); font-weight: 600; }
 .contents .keys { margin-top: 16px; padding-left: 8px; font-size: 12.5px; color: var(--soft); }

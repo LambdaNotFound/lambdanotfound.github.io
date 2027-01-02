@@ -16,14 +16,14 @@ import {
 import { places } from "./mindmap";
 
 const K8S = "notes/interview_prep/kubernetes/";
-const GUIDE = "notes/interview_prep/guide.md";
+const INF = "notes/interview_prep/inference/";
 
 const books = `# Books
 
 The [page](https://example.com/x.md) shows these. Copy [one](interview_prep/kubernetes/README.md).
 
 - [Kubernetes](interview_prep/kubernetes/README.md)
-- [Inference](interview_prep/guide.md)
+- [Inference](interview_prep/inference/README.md)
 `;
 
 const readme = `# Kubernetes from use to build
@@ -54,7 +54,7 @@ Loops. Next is [pods](02_pod_resources.md#pid-1-and-signals).
 
 ## Who does what
 
-The [guide](../guide.md#2-one-request-prefill-and-decode) and [a file](labs/kind.yaml).
+The [other book](../inference/02_prefill.md#two-phases) and [a file](labs/kind.yaml).
 
 \`\`\`bash
 ## not a heading
@@ -125,30 +125,14 @@ Intro.
 SIGTERM. LeetCode is [here](https://leetcode.com/x), and [back](01_control_loop.md).
 `;
 
-const guide = `# Inference from zero
+const inferenceReadme = `# Inference from zero
 
 **The main idea:** memory.
 
-- **One GPU:** Parts 1 to 2.
-- **Practice:** Parts 3 to 3, which are labs.
+## Part 1: One GPU
 
-## 1. The whole picture
-
-Text.
-
-## 2. One request: prefill and decode
-
-Text.
-
-## 3. Labs
-
-### Lab 1. By hand (no GPU)
-
-Do it.
-
-## Code: the router
-
-Go.
+1. [The whole picture](01_picture.md)
+2. [Prefill and decode](02_prefill.md): two phases
 `;
 
 const plan = `# Prep
@@ -163,17 +147,17 @@ Left out.
 
 ### The main project
 
-Build it. Read the [guide](guide.md).
+Build it. Read the [book](inference/README.md).
 
-| Week | Dates | Topic | K8s | Mock |
-|---|---|---|---|---|
-| 1 | 01/04–01/10 | The core | 1, 2 | None |
-| 2 | 01/11–01/17 | Basics | | Rate limiter |
-| 3 | 01/18–01/24 | Operators | 3 | Platform |
+| Week | Dates | Topic | [K8s](kubernetes/README.md) | [Inference](inference/README.md) | [Rust](rust/README.md) | Mock |
+|---|---|---|---|---|---|---|
+| 1 | 01/04–01/10 | The core | 1, 2 | 2 | 1 | None |
+| 2 | 01/11–01/17 | Basics | | 1, 9 | | Rate limiter 3 |
+| 3 | 01/18–01/24 | Operators | 3 | | | Platform |
 
 ### Week 1, day by day
 
-[Lab 1](guide.md#lab-1-by-hand-no-gpu) and [K8s chapter 1](kubernetes/01_control_loop.md).
+[Two phases](inference/02_prefill.md#two-phases) and [K8s chapter 1](kubernetes/01_control_loop.md).
 
 ### Each week: output and pass check
 
@@ -194,7 +178,9 @@ const all = new Map([
   [`${K8S}01_control_loop.md`, chapter1],
   [`${K8S}02_pod_resources.md`, chapter2],
   [`${K8S}10_operators.md`, "# 3. Operators\n\nOne page."],
-  [GUIDE, guide],
+  [`${INF}README.md`, inferenceReadme],
+  [`${INF}01_picture.md`, "# 1. The whole picture\n\nText."],
+  [`${INF}02_prefill.md`, "# 2. Prefill\n\nIntro.\n\n## Two phases\n\nText."],
   [PLAN, plan],
 ]);
 const learning = parseLearning(all);
@@ -206,10 +192,9 @@ describe("the books", () => {
   it("finds the books and their files from the list", () => {
     expect(bookList(books)).toEqual([
       { id: "kubernetes", short: "Kubernetes", path: `${K8S}README.md` },
-      { id: "inference", short: "Inference", path: GUIDE },
+      { id: "inference", short: "Inference", path: `${INF}README.md` },
     ]);
     expect(chapterPaths(`${K8S}README.md`, readme)).toEqual(["01_control_loop.md", "02_pod_resources.md", "10_operators.md"].map((f) => K8S + f));
-    expect(chapterPaths(GUIDE, guide)).toEqual([]);
   });
 
   it("needs only files and a line for a new book", () => {
@@ -245,19 +230,9 @@ describe("the books", () => {
     expect(json(loop.sections[0].body)).toContain("## not a heading");
   });
 
-  it("cuts the one-file book into the parts its list names", () => {
-    expect(inference.parts.map((p) => [p.title, p.chapters.map((c) => c.page)])).toEqual([
-      ["One GPU", ["inference/the-whole-picture", "inference/one-request"]],
-      ["Practice", ["inference/labs", "inference/code"]],
-    ]);
-    const [, two] = inference.parts[0].chapters;
-    expect([two.title, two.note]).toEqual(["One request", "Prefill and decode"]);
-    expect(two.source).toMatch(/guide\.md#2-one-request-prefill-and-decode$/);
-  });
-
   it("leaves out what is missing", () => {
     const some = new Map(all);
-    for (const path of [`${K8S}02_pod_resources.md`, GUIDE, PLAN]) some.delete(path);
+    for (const path of [`${K8S}02_pod_resources.md`, `${INF}README.md`, PLAN]) some.delete(path);
     const { books, plan } = parseLearning(some);
     expect(books.map((b) => b.id)).toEqual(["kubernetes"]);
     expect(books[0].parts[0].chapters).toHaveLength(1);
@@ -276,7 +251,7 @@ describe("text", () => {
 
   it("keeps links between pages on the page, and sends the rest to GitHub", () => {
     expect(json(loop.intro)).toContain("(#learning/kubernetes/pod_resources/pid-1-and-signals)");
-    expect(json(loop.sections[0].body)).toContain("(#learning/inference/one-request)");
+    expect(json(loop.sections[0].body)).toContain("(#learning/inference/prefill/two-phases)");
     expect(json(loop.sections[0].body)).toMatch(/\(https:\/\/github\.com\/[^)]*\/blob\/main\/notes\/interview_prep\/kubernetes\/labs\/kind\.yaml\)/);
     expect(json(k8s.home.intro)).toContain("(#learning/kubernetes/control_loop)");
   });
@@ -345,10 +320,16 @@ describe("the plan", () => {
     const table = json(p.sections[0].body);
     expect(table).toContain("[2](#learning/plan/week-2)");
     expect(table).toContain("[1](#learning/kubernetes/control_loop), [2](#learning/kubernetes/pod_resources)");
-    expect(table).toContain("Rate limiter");
-    expect(p.sections[0].body[0]).toMatchObject({ head: ["Week", "Dates", "Topic", "K8s", "Mock"] });
-    expect(json(p.sections[1].body)).toContain("(#learning/inference/labs/lab-1-by-hand-no-gpu)");
-    expect([loop.week, pods.week, k8s.parts[1].chapters[0].week]).toEqual([1, 1, 3]);
+    expect(table).toContain("[1](#learning/inference/picture), 9"); // there is no chapter 9
+    expect(table).toContain("Rate limiter 3"); // not a book's column
+    expect(p.sections[0].body[0]).toMatchObject({ head: ["Week", "Dates", "Topic", "[K8s](#learning/kubernetes)", "[Inference](#learning/inference)", expect.stringContaining("Rust"), "Mock"] });
+    expect(json(p.sections[1].body)).toContain("(#learning/inference/prefill/two-phases)");
+    expect(p.weeks.map((w) => w.chapters.map((c) => `${c.book} ${c.page}`))).toEqual([
+      ["K8s kubernetes/control_loop", "K8s kubernetes/pod_resources", "Inference inference/prefill"],
+      ["Inference inference/picture"],
+      ["K8s kubernetes/operators"],
+    ]);
+    expect([loop, pods, k8s.parts[1].chapters[0], ...inference.parts[0].chapters].map((c) => c.week)).toEqual([1, 1, 3, 2, 1]);
   });
 
   it("picks the week for a day", () => {
@@ -383,7 +364,9 @@ describe("the knowledge map", () => {
       "1 Inference",
       "2 One GPU",
       "3 1. The whole picture",
-      "3 2. One request",
+      "3 2. Prefill and decode",
+      "4 Whole chapter",
+      "4 Two phases",
     ]);
     expect(map.count).toBe(5);
   });
@@ -391,7 +374,7 @@ describe("the knowledge map", () => {
   it("links every last node to its place", () => {
     const links = places(map).flatMap((p) => p.node.href ?? []);
     expect(links).toContain("#learning/kubernetes/pod_resources/pid-1-and-signals");
-    expect(links).toContain("#learning/inference/one-request");
+    expect(links).toContain("#learning/inference/prefill/two-phases");
     expect(places(map).every((p) => !!p.node.href === (p.node.kids.length === 0))).toBe(true);
   });
 });

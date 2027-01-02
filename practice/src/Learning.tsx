@@ -138,7 +138,7 @@ function ThisWeek({ plan, learning }: { plan: Plan; learning: Learning }) {
   const on = weekOn(plan, pacificNow(new Date()).date);
   if (!on) return null;
   const { week, when } = on;
-  const chapters = allChapters(learning).filter((c) => c.week === week.no);
+  const chapters = week.chapters.map(({ book, page }) => ({ book, ...allChapters(learning).find((c) => c.page === page)! }));
   return (
     <section className="now" aria-label="Weekly plan">
       <p className="small soft">
@@ -151,7 +151,7 @@ function ThisWeek({ plan, learning }: { plan: Plan; learning: Learning }) {
         <div className="facts">
           {chapters.map((c) => (
             <a className="fact" href={`#learning/${c.page}`} key={c.page}>
-              {c.no} {c.title}
+              {c.book} {c.no}: {c.title}
             </a>
           ))}
         </div>
